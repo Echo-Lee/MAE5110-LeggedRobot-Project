@@ -189,7 +189,7 @@ class Go2TrotRunnerCfg(Go2RunnerCfg):
         clip_param = 0.2
         learning_rate = 1.0e-3
         max_grad_norm = 1.0
-        rollout_size = 2**16
+        rollout_size = 4096 * 32
         # Critic
         use_clipped_value_loss = True
         # Actor
