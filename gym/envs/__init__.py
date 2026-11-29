@@ -9,6 +9,7 @@ from gym.utils.task_registry import task_registry
 # * 3. register the task experiment name to the env/config/ppo classes
 
 class_dict = {
+    "Go2OscPushGlideDeploy": ".go2.go2osc_push_glide_deploy",
     "LeggedRobot": ".base.legged_robot",
     "FixedRobot": ".base.fixed_robot",
     "Cartpole": ".cartpole.cartpole",
@@ -23,6 +24,7 @@ class_dict = {
 }
 
 config_dict = {
+    "Go2OscPushGlideDeployCfg": ".go2.go2osc_push_glide_deploy_config",
     "CartpoleCfg": ".cartpole.cartpole_config",
     "MiniCheetahCfg": ".mini_cheetah.mini_cheetah_config",
     "MiniCheetahRefCfg": ".mini_cheetah.mini_cheetah_ref_config",
@@ -39,6 +41,7 @@ config_dict = {
 }
 
 runner_config_dict = {
+    "Go2OscPushGlideDeployRunnerCfg": ".go2.go2osc_push_glide_deploy_config",
     "CartpoleRunnerCfg": ".cartpole.cartpole_config",
     "MiniCheetahRunnerCfg": ".mini_cheetah.mini_cheetah_config",
     "MiniCheetahRefRunnerCfg": ".mini_cheetah.mini_cheetah_ref_config",
@@ -55,6 +58,11 @@ runner_config_dict = {
 }
 
 task_dict = {
+    "go2osc_push_glide_deploy": [
+        "Go2OscPushGlideDeploy",
+        "Go2OscPushGlideDeployCfg",
+        "Go2OscPushGlideDeployRunnerCfg",
+    ],
     "cartpole": ["Cartpole", "CartpoleCfg", "CartpoleRunnerCfg"],
     "mini_cheetah": ["MiniCheetah", "MiniCheetahCfg", "MiniCheetahRunnerCfg"],
     "mini_cheetah_ref": [
