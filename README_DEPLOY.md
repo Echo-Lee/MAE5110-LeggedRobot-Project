@@ -208,3 +208,68 @@ Type the following letters in the terminal:
     - Make sure the robot is either lying down, or standing up while in sport mode, and exit the script in the terminal.
 - The robot is shaking violently when running a custom policy
     - In your `CustomConfig` subclass, make sure `obs_vector` (including its order), `DeployScaling` and `default_dof_pos` match the run's saved config in `logs/<task>/<run>/files/gym/envs/`. Also make sure you are running the correct policy (check `provenance.run_dir` in the bundle's `deploy_meta.json`).
+
+## Osc push-glide policy
+
+`go2osc_push_glide_deploy` is the only additional Osc task. Its standalone
+`CustomConfig` is in `go2_deploy/custom_implementation/go2osc_deploy.py`; it
+imports no training environment/config or simulator. It computes torque-based
+foot feedback from joint kinematics, maintains four phase oscillators and a
+50-frame proprioceptive history, and runs the exported friction/velocity
+estimator. The actor takes 58 inputs and returns 12 joint-position offsets.
+
+Train and export on the PC:
+
+```bash
+uv run --frozen scripts/train.py --task go2osc_push_glide_deploy \
+  --device cuda:0 --num_envs 4096 --headless --disable_wandb
+uv run --frozen scripts/export_go2osc_bundle.py --name osc_v1 \
+  --checkpoint logs/go2osc_push_glide_deploy/RUN/model_2000.pt
+```
+
+Training uses 100 Hz control, 500 Hz physics, 32 samples per environment per
+iteration, and a six-second episode. The exporter refuses checkpoints whose
+estimator handover or joint-target clamp schedule is incomplete. It reconstructs
+from the run's saved task/helper sources and `effective_config.json`, including
+CLI overrides, rather than current live task code.
+
+The bundle contains `policy.pt`, `estimator.pt`, `go2osc_onboard.json`,
+`deploy_meta.json`, the training configuration and hashes. Install it using the
+existing wireless workflow:
+
+```bash
+uv run --frozen scripts/deploy_go2_remote.py --bundle logs/policies/osc_v1 \
+  --host unitree@192.168.123.18 --install
+```
+
+Osc defaults are 100 Hz control, KP 20, KD 0.5, and action EMA enabled with a
+0.095-second time constant. `DeployConfig` reads task defaults from CustomConfig;
+new bundles record timing and EMA settings and restore them when loaded. Older
+Go2Trot bundles retain their existing defaults and do not need estimator files.
+The launcher, remote control state machine and motor communication are unchanged.
+
+Training intentionally has no action EMA. Osc playback enables the same EMA
+recurrence and clamp-before-filter ordering used on the robot:
+
+```bash
+uv run --frozen scripts/play.py --task go2osc_push_glide_deploy \
+  --device cpu --load_run RUN --checkpoint 2000 --original_cfg \
+  --ema_time_const 0.095
+```
+
+Change `Go2OscPushGlide.ema_time_const` in the standalone CustomConfig to change
+the default for both playback and new exports. The playback flag overrides it
+for that playback only; an existing bundle keeps its recorded setting. Smaller
+time constants respond faster; larger values smooth more. Previous applied
+targets enter actor/estimator observations. The robot applies EMA only in the
+existing `MainController`; the custom observation callbacks do not filter twice.
+
+For staff testing, provide the actual training log folder, including the policy
+checkpoint and `files/gym/envs/go2/go2osc_push_glide_deploy.py` plus its matching
+`_config.py`. Include the saved internal helpers and `go2_deploy`/`learning`
+sources, standalone CustomConfig and the full bundle. State the customized
+observation/action layout, command governor, oscillator, estimator resources,
+control rate, gains and EMA settings. A stock staff runner must apply these
+settings too; declaring extra CustomConfig attributes alone does not make an
+older `DeployConfig` read them. No hardware test is implied by CPU/synthetic
+observation tests.

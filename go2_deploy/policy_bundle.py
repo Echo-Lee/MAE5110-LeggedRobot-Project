@@ -12,6 +12,7 @@ from the weights it was trained with, even if the training config changes.
 import copy
 import hashlib
 import json
+import math
 import os
 from datetime import datetime
 
@@ -71,6 +72,9 @@ def export_bundle(actor, cfg, out_dir, provenance=None):
         "obs_sizes": {obs: cfg.obs_sizes[obs] for obs in cfg.obs_vector},
         "scaling": _scaling_snapshot(cfg),
         "default_dof_pos": _as_number_or_list(cfg.default_dof_pos),
+        "ctrl_freq": cfg.ctrl_freq,
+        "exp_moving_avg": cfg.exp_moving_avg,
+        "ema_time_const": cfg.ema_time_const,
         "kp": cfg.kp,
         "kd": cfg.kd,
         "command_limits": dict(cfg.command_limits),
@@ -91,9 +95,9 @@ def export_bundle(actor, cfg, out_dir, provenance=None):
 def config_from_meta(meta, custom_impl=None):
     """DeployConfig with every policy-coupled field taken from the bundle.
 
-    Deploy-only settings (ctrl_freq, EMA, logging) keep their DeployConfig
-    defaults. Missing keys raise KeyError on purpose. custom_impl supplies the
-    custom buffers/obs pieces (default: the one for the bundle's task_name).
+    Timing and EMA use recorded values, or defaults for older bundles.
+    Missing required keys raise KeyError. custom_impl supplies the custom
+    buffers/obs pieces (default: the one for the bundle's task_name).
     """
     if custom_impl is None:
         custom_impl = load_custom_impl(meta["task_name"])
@@ -103,6 +107,7 @@ def config_from_meta(meta, custom_impl=None):
             f"but custom_impl is for '{custom_impl.task_name}'"
         )
     cfg = DeployConfig(custom_impl)
+    custom_impl.validate_bundle_metadata(meta)
     cfg.task_name = meta["task_name"]
     cfg.obs_vector = list(meta["obs_vector"])
     cfg.obs_sizes = dict(meta["obs_sizes"])
@@ -110,6 +115,11 @@ def config_from_meta(meta, custom_impl=None):
     cfg.kp = meta["kp"]
     cfg.kd = meta["kd"]
     cfg.command_limits = dict(meta["command_limits"])
+    for name in ("ctrl_freq", "exp_moving_avg", "ema_time_const"):
+        if name in meta:
+            setattr(cfg, name, meta[name])
+    cfg.validate()
+    cfg.ema_smoothing_factor = -math.expm1(-(1.0 / cfg.ctrl_freq) / cfg.ema_time_const)
 
     scaling = meta["scaling"]
     for key in cfg.obs_vector + [ACTION_SCALE_KEY]:

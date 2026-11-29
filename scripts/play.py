@@ -49,6 +49,13 @@ def get_play_args(argv=None):
     )
     parser.add_argument("--headless", action="store_true", default=False)
     parser.add_argument(
+        "--ema_time_const",
+        type=float,
+        default=None,
+        help="Osc playback action EMA time constant in seconds "
+        "(default: task deployment setting).",
+    )
+    parser.add_argument(
         "--backend",
         type=str,
         default="mujoco",
@@ -127,6 +134,18 @@ def setup(args):
 
     runner = task_registry.make_alg_runner(env, train_cfg)
     runner.switch_to_eval()
+    if hasattr(env, "configure_playback_ema"):
+        from go2_deploy.deploy_config import DeployConfig
+        from go2_deploy.utility.import_custom_impl import load_custom_impl
+
+        deploy_cfg = DeployConfig(load_custom_impl(args.task))
+        tau = (
+            deploy_cfg.ema_time_const
+            if args.ema_time_const is None
+            else args.ema_time_const
+        )
+        env.configure_playback_ema(tau)
+        print(f"Playback action EMA: time constant {tau:g} s")
     return env, runner
 
 

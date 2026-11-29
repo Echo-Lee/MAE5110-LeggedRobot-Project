@@ -112,4 +112,12 @@ def get_local_save_paths():
         },
     ]
 
+    save_paths.append(
+        {
+            "type": "dir",
+            "source_dir": os.path.join(GYM_ROOT_DIR, "go2_deploy"),
+            "target_dir": "go2_deploy",
+            "include_patterns": ("*.py", "*.json"),
+        }
+    )
     return save_paths

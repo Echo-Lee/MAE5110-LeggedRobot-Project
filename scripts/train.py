@@ -8,9 +8,11 @@ The selected backend is MuJoCo CPU/Warp or optional VSim.
 """
 
 import argparse
+import json
+from pathlib import Path
 
 from gym.utils.task_registry import task_registry
-from gym.utils.helpers import randomize_episode_counters, set_seed
+from gym.utils.helpers import class_to_dict, randomize_episode_counters, set_seed
 from gym.utils.logging_and_saving import local_code_save_helper
 from gym.utils.logging_and_saving import wandb_singleton
 
@@ -173,6 +175,15 @@ def setup(args=None, env_cfg=None, train_cfg=None):
         original_cfg_source_dir=(
             train_cfg._original_cfg_source_dir if args.original_cfg else None
         ),
+    )
+    # Save CLI-resolved settings too: source files alone omit run-time overrides.
+    configuration = {
+        "task": args.task,
+        "env_config": class_to_dict(env_cfg),
+        "train_config": class_to_dict(train_cfg),
+    }
+    (Path(train_cfg.log_dir) / "effective_config.json").write_text(
+        json.dumps(configuration, indent=2)
     )
 
     return train_cfg, policy_runner

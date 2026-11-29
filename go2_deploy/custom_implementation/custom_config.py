@@ -13,6 +13,16 @@ from abc import ABC, abstractmethod
 
 
 class CustomConfig(ABC):
+    # Runner defaults; a task can override these to match its trained controller.
+    ctrl_freq = 100
+    kp = 30.0
+    kd = 2.0
+    exp_moving_avg = True
+    ema_time_const = 0.095
+
+    def validate_bundle_metadata(self, metadata):
+        """Optional task contract check before bundle values are applied."""
+
     # Class attributes every subclass must define, with their expected types.
     REQUIRED_ATTRIBUTES = {
         # Task name (e.g. "go2trot"): the policy is loaded from the latest run

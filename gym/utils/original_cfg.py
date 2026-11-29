@@ -4,7 +4,7 @@ import ast
 import importlib
 import importlib.machinery
 import sys
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -289,7 +289,38 @@ def load_original_cfgs(
 
 
 @contextmanager
-def original_task_from_run(task_name: str, run_dir: str | Path):
+def _saved_support_package(name: str, directory: Path):
+    """Resolve saved task helpers without leaking them into the live process."""
+    modules = {
+        key: module
+        for key, module in sys.modules.items()
+        if key == name or key.startswith(name + ".")
+    }
+    for key in modules:
+        del sys.modules[key]
+    package = ModuleType(name)
+    package.__package__ = name
+    package.__path__ = [str(directory)]
+    package.__spec__ = importlib.machinery.ModuleSpec(
+        name, loader=None, is_package=True
+    )
+    package.__spec__.submodule_search_locations = package.__path__
+    sys.modules[name] = package
+    importlib.invalidate_caches()
+    try:
+        yield
+    finally:
+        for key in list(sys.modules):
+            if key == name or key.startswith(name + "."):
+                del sys.modules[key]
+        sys.modules.update(modules)
+        importlib.invalidate_caches()
+
+
+@contextmanager
+def original_task_from_run(
+    task_name: str, run_dir: str | Path, *, source_envs_dir: str | Path | None = None
+):
     """Yield (task_class, env_cfg, train_cfg) built only from a run's snapshot.
 
     Unlike load_original_cfgs_from_run, the task class is also taken from the
@@ -297,9 +328,15 @@ def original_task_from_run(task_name: str, run_dir: str | Path):
     task must be declared in the run's own gym/envs/__init__.py. While inside
     the block, every gym.envs import (including the simulator backend that
     make-env code imports) resolves to the snapshot, so build the env there.
+    source_envs_dir explicitly selects the implementation snapshot when a run
+    also carries older configs from --original_cfg.
     """
     run_dir = Path(run_dir).resolve()
-    saved_envs_dir = original_cfg_source_dir(run_dir)
+    saved_envs_dir = (
+        original_cfg_source_dir(run_dir)
+        if source_envs_dir is None
+        else Path(source_envs_dir).resolve()
+    )
     manifest_path = saved_envs_dir / "__init__.py"
     manifest = _read_saved_manifest(manifest_path, _MANIFEST_NAMES + ("class_dict",))
     (
@@ -325,7 +362,14 @@ def original_task_from_run(task_name: str, run_dir: str | Path):
     for _, module_name in declared:
         _require_module_file(module_name, saved_envs_dir, manifest_path)
 
-    with _saved_env_imports(saved_envs_dir):
+    with ExitStack() as stack:
+        stack.enter_context(_saved_env_imports(saved_envs_dir))
+        # New snapshots carry the independent deployment and learned helpers.
+        # Older logs without these packages keep their historical behavior.
+        for name in ("learning", "go2_deploy"):
+            directory = run_dir / "files" / name
+            if directory.is_dir():
+                stack.enter_context(_saved_support_package(name, directory))
         loaded = []
         for symbol, module_name in declared:
             try:

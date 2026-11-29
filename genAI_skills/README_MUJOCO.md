@@ -100,6 +100,25 @@ When using an older saved config with `--original_cfg`, set its
 `asset.mujoco_visual_model` to `None` to render collision shapes without the
 external assets.
 
+### Osc push-glide task
+
+The single additional task is `go2osc_push_glide_deploy`, with environment and
+runner settings in `gym/envs/go2/go2osc_push_glide_deploy_config.py`. It uses
+4096 environments, 100 Hz actor/control, 500 Hz physics, 32 rollout steps per
+environment, and six-second episodes. Internal `_go2osc_*.py` modules are not
+separate registered tasks. `OscillatorRunner` reuses the on-policy/PPO2 loop;
+the environment separately trains a history-based friction/velocity estimator.
+
+```bash
+uv run --frozen scripts/train.py --task go2osc_push_glide_deploy \
+  --device cuda:0 --num_envs 4096 --headless --disable_wandb
+```
+
+Training does not filter actions with EMA. Osc playback and deployment enable
+BRG's EMA with time constant 0.095 seconds; playback accepts
+`--ema_time_const`. See [README_DEPLOY.md](../README_DEPLOY.md#osc-push-glide-policy)
+for the export, wireless installation and staff handoff contract.
+
 ### Optional vsim setup
 
 vsim is a closed-source, node-locked backend. Its wheel requires Linux x86_64
@@ -310,23 +329,48 @@ campaign launchers are no longer maintained workflows.
 
 ## Limitations and validation scope
 
+Osc migration validation includes a focused CPU PPO/estimator update, checkpoint
+resume, saved-source export/reload, effective-config comparison against the
+team implementation, and simulator/onboard numerical observation/phase checks.
+A same-seed 4-environment, 12-step probe matched actor/critic observations,
+torques and reward terms exactly with sensing, randomization and delay enabled
+(training path, no EMA). Playback EMA has separate recurrence/reset tests;
+adding it intentionally changes trajectories relative to the team source.
+An 8-environment, 32-step, two-iteration CPU smoke with the original network and
+history sizes passed using smaller optimizer batches/step counts. This is
+execution evidence, not learned-policy quality or a GPU throughput benchmark.
+Fresh-process tests block simulator/SDK imports while loading the full bundle
+and assembling 58-input observations from synthetic LowState messages.
+
+The new task's per-foot friction path is implemented for MuJoCo CPU/Warp;
+physical CPU contact routing is tested. Warp and real Go2 behavior have not
+been tested on this macOS host. VSim does not implement the required per-body
+friction API and is not supported for this task. The existing macOS passive
+viewer test still requires a working `mjpython` environment and is excluded
+from this migration's headless gate. PPO ratio/gradient guards and estimator
+normalization-resume state have focused regressions; broader learning-quality
+and normalization questions below remain separate.
+
 Floating-base tasks use a flat ground plane. Heightfields, triangle-mesh terrain,
 and projectile support are not implemented; MuJoCo fixed-base tasks disable
-contacts. Startup friction and mass/inertia randomization remain fixed for each
-environment's lifetime. The startup API still takes environment indices:
+contacts. Startup mass/inertia randomization remains fixed for each environment's lifetime.
+Friction can optionally be resampled at episode resets and, in Osc, changed
+per foot during an episode. The startup API still takes environment indices:
 **full-batch startup DR remains unimplemented**. This is separate from the
 implemented episodic reset-mask and atomic state-reset behavior.
 
 Native backend, state/reset, task, and focused learning-code tests remain. Hosted
-CI runs the portable and colocated suites, Ruff, and a package build; it has no
-PPO update/checkpoint or pendulum-control smoke test. Passing native physics or
+CI runs the portable and colocated suites, Ruff, and a package build.
+The Osc regression above exercises a small PPO update/checkpoint path; there
+is no general pendulum-control smoke test. Passing native physics or
 configuration tests does not establish policy learning quality or checkpoint
 resume correctness. Independent storage/GAE, timeout handling, and normalizer
 update/freeze/save/load coverage remain areas for review. Deployment utility
 tests use synthetic messages and check static-posture offsets, unrestricted
-position targets, and the active gait-frequency observation. The
-simulation/deployment observation-parity test has been removed; these utility
-checks do not establish hardware behavior or checkpoint compatibility.
+position targets, and the active gait-frequency observation. The old
+Go2Trot simulation/deployment observation-parity test has been removed; the
+new Osc parity tests are separate. Utility checks do not establish hardware
+behavior.
 
 VSim backend code, its optional dependency extra, and marked tests remain, but
 the local test launcher and support workflow are deferred. Hosted CI does not

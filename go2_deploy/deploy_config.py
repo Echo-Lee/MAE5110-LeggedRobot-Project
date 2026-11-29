@@ -16,14 +16,14 @@ class DeployConfig:
 
         self.task_name = custom_impl.task_name
 
-        self.ctrl_freq = 100  # Hz
+        self.ctrl_freq = custom_impl.ctrl_freq  # Hz
 
-        self.kp = 30.0  # Default stiffness constant
-        self.kd = 2.0  # Default damping constant
+        self.kp = custom_impl.kp
+        self.kd = custom_impl.kd
 
         # Apply exponential moving average to actions
-        self.exp_moving_avg = True
-        self.ema_time_const = 0.095  # seconds
+        self.exp_moving_avg = custom_impl.exp_moving_avg
+        self.ema_time_const = custom_impl.ema_time_const  # seconds
         self.ema_smoothing_factor = -np.expm1(
             -(1 / self.ctrl_freq) / self.ema_time_const
         )  # alpha in EMA
@@ -77,6 +77,8 @@ class DeployConfig:
 
     # Check for unsafe config
     def validate(self):
+        if not np.isfinite(self.ema_time_const) or self.ema_time_const <= 0:
+            raise ValueError("ema_time_const must be finite and > 0")
         if self.ctrl_freq < 20:
             raise ValueError("ctrl_freq should be > 20")
         if self.kp <= 0:
