@@ -1,4 +1,8 @@
-"""Go2 joint-position control with decentralized GRF-driven phase oscillators."""
+"""Internal locomotion layers for the single public Osc push-glide task.
+
+The classes here implement rewards, phase dynamics, randomization and delayed
+joint targets. They are not separately registered tasks.
+"""
 
 import math
 import xml.etree.ElementTree as ET

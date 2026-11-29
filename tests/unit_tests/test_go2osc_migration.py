@@ -16,7 +16,7 @@ from gym.utils.helpers import class_to_dict
 from tests.unit_tests.test_go2osc_onboard import _make
 
 
-def test_effective_config_matches_pinned_team_implementation():
+def test_effective_config_preserves_team_settings_and_requested_rollout_size():
     source = json.loads(
         (Path(__file__).parent / "fixtures/go2osc_team_config.json").read_text()
     )
@@ -27,6 +27,8 @@ def test_effective_config_matches_pinned_team_implementation():
         asset.pop("mujoco_visual_model", None)
         asset.pop("render_offscreen", None)
     assert actual == expected
+    # The subsequent user change deliberately reduced sampling to 16 steps/env.
+    source["runner"]["algorithm"]["rollout_size"] = 4096 * 16
     assert class_to_dict(Go2OscPushGlideDeployRunnerCfg()) == source["runner"]
 
 

@@ -148,14 +148,14 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
             return margin
         return margin - (1.0 - self.joint_target_progress) * (ramp.slack + margin)
 
-    def _publish_estimate(self):
+    def _publish_estimate(self, reset_mask=None):
         """mu-hat and v-hat, or their stand-ins while the estimator learns.
 
         The stand-ins are what go2osc_push_glide_robust fed its actor: the
         simulated friction estimate (lag, gain, noise) and the true body
         velocity with uniform noise.
         """
-        super()._publish_estimate()
+        super()._publish_estimate(reset_mask)
         share = self.estimate_share
         if share >= 1.0:
             return
@@ -163,12 +163,21 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
         velocity = self.base_lin_vel + noise * (
             2.0 * torch.rand_like(self.base_lin_vel) - 1.0
         )
-        self.contact_friction_hat = torch.lerp(
+        friction = torch.lerp(
             self.friction_estimate_obs.clamp(*FRICTION_CLIP),
             self.contact_friction_hat,
             share,
         )
-        self.base_lin_vel_hat = torch.lerp(velocity, self.base_lin_vel_hat, share)
+        velocity = torch.lerp(velocity, self.base_lin_vel_hat, share)
+        if reset_mask is None:
+            self.contact_friction_hat = friction
+            self.base_lin_vel_hat = velocity
+        else:
+            mask = reset_mask.unsqueeze(1)
+            self.contact_friction_hat = torch.where(
+                mask, friction, self.contact_friction_hat
+            )
+            self.base_lin_vel_hat = torch.where(mask, velocity, self.base_lin_vel_hat)
 
     # ── Speed target from the estimates ────────────────────────────────────
 
@@ -191,11 +200,17 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
         governor = getattr(self.cfg, "command_governor", None)
         return None if governor is None else governor.margin
 
-    def _govern_commands(self):
+    def _govern_commands(self, reset_mask=None):
         """governed_commands [N, 3]: what the actor and the speed target get."""
-        self.governed_commands = govern_command(
+        command = govern_command(
             self.commands, self.base_lin_vel_hat[:, 0], self._command_margin()
         )
+        if reset_mask is None:
+            self.governed_commands = command
+        else:
+            self.governed_commands = torch.where(
+                reset_mask.unsqueeze(1), command, self.governed_commands
+            )
 
     def _clock_target_command(self):
         if not hasattr(self, "governed_commands"):
@@ -203,10 +218,9 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
         return self.governed_commands[:, 0]
 
     def _advance_clock_speed(self, reset_mask=None):
-        # Governed from the command now and the v-hat of the step before,
-        # the order go2osc_onboard.Go2OscOnboard.step keeps.
+        # Governed from the current command and the previous step's v-hat.
         if self._estimates_ready():
-            self._govern_commands()
+            self._govern_commands(reset_mask)
         super()._advance_clock_speed(reset_mask)
 
     def _estimator_targets(self):
@@ -277,7 +291,10 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
             self._push_signal = torch.where(
                 reset_mask.unsqueeze(1), signal, self._push_signal
             )
-        self._sensed_foot_load.copy_(load)
+        if reset_mask is None:
+            self._sensed_foot_load.copy_(load)
+        else:
+            masked_update(self._sensed_foot_load, load, reset_mask)
 
     # ── Non-finite values ──────────────────────────────────────────────────
     #

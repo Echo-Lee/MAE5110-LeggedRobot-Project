@@ -1,4 +1,8 @@
-"""Push-glide Go2 with a learned friction and body-velocity estimator."""
+"""Internal training integration for the single public Osc task.
+
+This module owns simulation labels, sensor variation and concurrent estimator
+training. Robot-side inference lives in the standalone deployment adapter.
+"""
 
 from pathlib import Path
 import warnings
@@ -438,11 +442,18 @@ class Go2OscPushGlideEst(Go2OscPushGlide):
         """True (mu, vx, vy, vz) labels [N, 4] the estimator learns."""
         return targets_from_env(self)
 
-    def _publish_estimate(self):
-        self.contact_friction_hat = self.estimator.mu_hat.clamp(
-            *FRICTION_CLIP
-        ).unsqueeze(1)
-        self.base_lin_vel_hat = self.estimator.v_hat
+    def _publish_estimate(self, reset_mask=None):
+        friction = self.estimator.mu_hat.clamp(*FRICTION_CLIP).unsqueeze(1)
+        velocity = self.estimator.v_hat
+        if reset_mask is None:
+            self.contact_friction_hat = friction
+            self.base_lin_vel_hat = velocity
+        else:
+            mask = reset_mask.unsqueeze(1)
+            self.contact_friction_hat = torch.where(
+                mask, friction, self.contact_friction_hat
+            )
+            self.base_lin_vel_hat = torch.where(mask, velocity, self.base_lin_vel_hat)
 
     def _report_estimator_loss(self):
         updates = self.estimator.updates
@@ -487,7 +498,7 @@ class Go2OscPushGlideEst(Go2OscPushGlide):
         self._refresh_leg_kinematics()
         self._resample_accelerometer_bias(reset_mask)
         self.estimator.reset(reset_mask, self._estimator_inputs())
-        self._publish_estimate()
+        self._publish_estimate(reset_mask)
 
     # ------------------------------------------------------------------
     # Hooks called by OnPolicyRunner

@@ -227,7 +227,7 @@ uv run --frozen scripts/export_go2osc_bundle.py --name osc_v1 \
   --checkpoint logs/go2osc_push_glide_deploy/RUN/model_2000.pt
 ```
 
-Training uses 100 Hz control, 500 Hz physics, 32 samples per environment per
+Training uses 100 Hz control, 500 Hz physics, 16 samples per environment per
 iteration, and a six-second episode. The exporter refuses checkpoints whose
 estimator handover or joint-target clamp schedule is incomplete. It reconstructs
 from the run's saved task/helper sources and `effective_config.json`, including

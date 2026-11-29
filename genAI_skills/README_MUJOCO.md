@@ -104,10 +104,17 @@ external assets.
 
 The single additional task is `go2osc_push_glide_deploy`, with environment and
 runner settings in `gym/envs/go2/go2osc_push_glide_deploy_config.py`. It uses
-4096 environments, 100 Hz actor/control, 500 Hz physics, 32 rollout steps per
+4096 environments, 100 Hz actor/control, 500 Hz physics, 16 rollout steps per
 environment, and six-second episodes. Internal `_go2osc_*.py` modules are not
 separate registered tasks. `OscillatorRunner` reuses the on-policy/PPO2 loop;
 the environment separately trains a history-based friction/velocity estimator.
+
+The structure keeps one public environment and one explicit final configuration.
+`_go2osc_locomotion.py` owns internal phase/reward/delayed-target behavior;
+`_go2osc_estimator.py` owns simulator labels and estimator training. The robot's
+CustomConfig, history and inference are standalone under `go2_deploy`, so the
+hardware path does not import training environments. Shared deployment math may
+be called by training; deployment never depends on `gym.envs`.
 
 ```bash
 uv run --frozen scripts/train.py --task go2osc_push_glide_deploy \
@@ -332,11 +339,20 @@ campaign launchers are no longer maintained workflows.
 Osc migration validation includes a focused CPU PPO/estimator update, checkpoint
 resume, saved-source export/reload, effective-config comparison against the
 team implementation, and simulator/onboard numerical observation/phase checks.
-A same-seed 4-environment, 12-step probe matched actor/critic observations,
-torques and reward terms exactly with sensing, randomization and delay enabled
-(training path, no EMA). Playback EMA has separate recurrence/reset tests;
-adding it intentionally changes trajectories relative to the team source.
-An 8-environment, 32-step, two-iteration CPU smoke with the original network and
+The original numerical comparison was against the team's main (`15a2b84`).
+The selected reference is now `xl2339/go2osc-wireless-deployment` (`efbafb6`): its
+reset-mask fixes are ported so empty resets preserve all published observations
+and partial resets preserve the other robots. Before the fix, nine CPU reset
+regressions failed; reset handling could change an unreset robot's blended speed
+input by about 0.077 m/s in a four-environment probe. Regression coverage now
+includes all three estimator handover stages, both physical reset modes, and
+100/500 Hz physics. Keeping configuration equal alone did not catch this bug.
+A same-seed CPU comparison with the selected branch matched actor/critic
+observations, torques and reward terms exactly over 4 environments and 12 steps
+at each of iterations 1000, 1750 and 2000 (fixed action inputs, no EMA).
+Playback EMA has separate recurrence/reset tests; adding it intentionally changes
+trajectories relative to unfiltered training.
+An 8-environment, 16-step, two-iteration CPU smoke with the original network and
 history sizes passed using smaller optimizer batches/step counts. This is
 execution evidence, not learned-policy quality or a GPU throughput benchmark.
 Fresh-process tests block simulator/SDK imports while loading the full bundle
