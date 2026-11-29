@@ -100,3 +100,6 @@ thirdparty/unitree_sdk2_python/
 MUJOCO_LOG.TXT
 pendulum_rollout.png
 notebooks/__marimo__/
+
+# Local migration plan and context handoff
+/OSC_MIGRATION_PLAN.local.txt
