@@ -282,7 +282,7 @@ class Go2OscPushGlideDeployRunnerCfg(Go2RunnerCfg):
         learning_rate = 1e-05
         lr_range = [1e-05, 0.01]
         max_gradient_steps = 32
-        rollout_size = 131072
+        rollout_size = 4096 * 16
 
     class critic(Go2RunnerCfg.critic):
         hidden_dims = [256, 256, 128]
