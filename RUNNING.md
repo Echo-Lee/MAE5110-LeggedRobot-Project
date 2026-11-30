@@ -68,6 +68,10 @@ estimator together from scratch. The actor has 58 inputs and 12 joint-target
 outputs; the training critic has 75 inputs. Ground friction spans `[0.05, 1.0]`
 and forward commands span `[-1.0, 2.0]` m/s, including standing and turning.
 Control runs at 100 Hz and physics at 500 Hz.
+With 4096 environments, each iteration collects 16 steps per environment
+(65536 transitions), half the xl2339 baseline of 32. PPO minibatch size
+stays at 16384 with 32 updates, so nominal sample reuse rises from four
+to eight passes. The iteration-based curricula are unchanged.
 This task uses MuJoCo CPU or MuJoCo Warp (`--backend mujoco`).
 
 For Linux/NVIDIA training, verify `nvidia-smi`, then:

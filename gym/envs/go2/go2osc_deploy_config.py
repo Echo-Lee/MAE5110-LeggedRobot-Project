@@ -114,6 +114,10 @@ class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
 
 
 class Go2OscPushGlideDeployRunnerCfg(Go2OscPushGlideRobustRunnerCfg):
+    class algorithm(Go2OscPushGlideRobustRunnerCfg.algorithm):
+        # Halve collection while retaining the inherited PPO optimization settings.
+        rollout_size = 4096 * 16
+
     class actor(Go2OscPushGlideRobustRunnerCfg.actor):
         obs = DEPLOY_ACTOR_OBSERVATIONS
 
