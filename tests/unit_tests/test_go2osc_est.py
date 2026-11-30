@@ -6,9 +6,9 @@ import pytest
 import torch
 
 from gym.envs.base.mujoco_cpu_backend import MuJocoCPUBackend
-from gym.envs.go2 import go2osc_deploy_config as configs
+from gym.envs.go2 import go2osc_push_glide_deploy_config as configs
 from gym.envs.go2.go2osc_est import JACOBIAN_FEATURES
-from gym.envs.go2.go2osc_deploy import Go2OscPushGlideDeploy
+from gym.envs.go2.go2osc_push_glide_deploy import Go2OscPushGlideDeploy
 from gym.utils.task_registry import task_registry
 from learning.modules.history_estimator import FRICTION_CLIP
 

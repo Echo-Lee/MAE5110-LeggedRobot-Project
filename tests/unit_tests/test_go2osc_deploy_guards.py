@@ -7,7 +7,7 @@ statistics. Invalid simulator states must stop with a useful diagnostic.
 import pytest
 import torch
 
-from gym.envs.go2.go2osc_deploy import Go2OscPushGlideDeploy
+from gym.envs.go2.go2osc_push_glide_deploy import Go2OscPushGlideDeploy
 from gym.envs.go2.go2osc_est import Go2OscPushGlideEst
 from gym.utils.task_registry import task_registry
 from learning.modules.history_estimator import (

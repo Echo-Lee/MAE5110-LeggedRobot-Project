@@ -8,7 +8,7 @@ import mujoco
 import pytest
 import torch
 
-from gym.envs.go2.go2osc_deploy_config import (
+from gym.envs.go2.go2osc_push_glide_deploy_config import (
     Go2OscPushGlideDeployCfg,
     Go2OscPushGlideDeployRunnerCfg,
 )

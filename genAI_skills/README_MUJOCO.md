@@ -233,6 +233,19 @@ The current startup API still accepts environment indices. Its proposed
 full-batch simplification is unimplemented and separate from episodic mask-based
 resets; see [limitations and validation scope](#limitations-and-validation-scope).
 
+### Standalone Osc deployment
+
+`go2_deploy/custom_implementation/go2osc_push_glide_deploy.py` defines the
+58-input observation, oscillator, proprioceptive history and estimation
+updates. The deployment owner loads actor and estimator from the same training
+checkpoint, then calls `cfg.custom_impl.set_estimator(loaded_estimator)` before
+constructing MainController. This extra Osc hook is not called by upstream's
+actor-only loader. The custom file performs no checkpoint discovery, model
+loading or bundle export. Upstream deployment files and generic bundle tools
+remain unchanged. The callback clamps joint targets and sets EMA to 0.01 s.
+See [the integration contract](../RUNNING.md#go2-osc-custom-deployment).
+Training calculations and default playback EMA behavior are unchanged.
+
 ### Resume or play with the saved configuration
 
 For `go2osc_push_glide_deploy`, playback defaults to no action EMA. Add

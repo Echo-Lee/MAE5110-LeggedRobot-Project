@@ -8,8 +8,8 @@ import torch
 
 from gym.envs.base.domain_randomization import apply_domain_randomization_override
 from gym.envs.base.mujoco_cpu_backend import MuJocoCPUBackend
-from gym.envs.go2 import go2osc_deploy_config as configs
-from gym.envs.go2.go2osc_deploy import Go2OscPushGlideDeploy
+from gym.envs.go2 import go2osc_push_glide_deploy_config as configs
+from gym.envs.go2.go2osc_push_glide_deploy import Go2OscPushGlideDeploy
 from gym.envs.go2.go2osc_est import Go2OscPushGlideEst
 from gym.envs.go2.go2osc_onboard import govern_command, push_signal
 

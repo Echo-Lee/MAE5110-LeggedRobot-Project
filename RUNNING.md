@@ -114,3 +114,60 @@ Esc exits. For a fixed command, replace `--keyboard` with
 Playback uses the current task configuration. Archived snapshots require their
 matching release code when their configuration imports modules absent from the
 current checkout. Use `--original_cfg` only for compatible saved configurations.
+
+## Go2 Osc custom deployment
+
+The standalone implementation is
+[`go2_deploy/custom_implementation/go2osc_push_glide_deploy.py`](go2_deploy/custom_implementation/go2osc_push_glide_deploy.py).
+The registered task and the `CustomConfig.task_name` are both
+`go2osc_push_glide_deploy`. Its environment and configuration files are
+`gym/envs/go2/go2osc_push_glide_deploy.py` and
+`gym/envs/go2/go2osc_push_glide_deploy_config.py`. Archived logs keep their
+original filenames and load through their saved registry with `--original_cfg`.
+
+### Staff workflow: custom implementation and training log
+
+Provide the custom implementation and the training log containing the selected
+`model_<iteration>.pt` and `files/` source snapshot. Model selection, loading and
+transfer to the robot belong to the staff deployment program. No Osc bundle
+export script or checkpoint-loading function is supplied in CustomConfig.
+Upstream BRG's generic bundle tools remain unchanged.
+
+The single custom file defines the 58-input observation, scaling, nominal
+geometry, oscillator integration, estimator input history, and CustomConfig's
+three callbacks. It imports neither the environment/config nor the learning
+package. Training remains unchanged.
+
+### Estimator integration required by this task
+
+The actor needs estimated friction and body velocity. The deployment loader
+must load **both actor and estimator from the same checkpoint**. Estimator
+weights are in `env_state_dict["state_estimator"]["model"]`; its architecture
+and history layout are in `env_state_dict["estimator_config"]`. Load the complete
+state, including `input_mean`, `input_std` and `target_scale`, in evaluation mode.
+Use iteration 2000 or later, after estimator handover and target clamping.
+
+Before constructing MainController, the deployment owner must call:
+
+```python
+# loaded_estimator is the trained HistoryEstimator restored by the staff loader.
+cfg.custom_impl.set_estimator(loaded_estimator)
+```
+
+The supplied model's forward method returns scaled targets `[mu, vx, vy, vz]`;
+the custom callback multiplies by `target_scale` to obtain physical units. It
+constructs the 25-frame, stride-2 history from 100 Hz proprioceptive signals
+and runs estimation every control step. Oscillator integration uses five 2 ms
+substeps per control step. No additional external sensor is required.
+
+`set_estimator` is an **additional Osc hook**, not part of upstream CustomConfig.
+The unchanged upstream actor-only loader does not call it automatically.
+Supplying the file alone therefore does not add estimator support to that
+loader; this connection must be made by the staff deployment program. Missing
+estimator integration produces an explicit error before controller startup.
+
+The first custom callback sets KP 20, KD 0.5 and deployment EMA **0.01 s**
+(alpha about 0.632 at 100 Hz), and clamps actor targets before the public
+controller applies EMA once. No policy weights or paths are read here.
+`rl_controller.py`, `policy_bundle.py` and the public deployment utility match
+the upstream base. Training remains unfiltered.

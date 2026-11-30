@@ -20,7 +20,7 @@ class_dict = {
     "Pendulum": ".pendulum.pendulum",
     "Go2": ".go2.go2",
     "Go2Trot": ".go2.go2trot",
-    "Go2OscPushGlideDeploy": ".go2.go2osc_deploy",
+    "Go2OscPushGlideDeploy": ".go2.go2osc_push_glide_deploy",
 }
 
 config_dict = {
@@ -37,7 +37,7 @@ config_dict = {
     "PendulumPSDCfg": ".pendulum.pendulum_PSD_config",
     "Go2Cfg": ".go2.go2_config",
     "Go2TrotCfg": ".go2.go2trot_config",
-    "Go2OscPushGlideDeployCfg": ".go2.go2osc_deploy_config",
+    "Go2OscPushGlideDeployCfg": ".go2.go2osc_push_glide_deploy_config",
 }
 
 runner_config_dict = {
@@ -54,7 +54,7 @@ runner_config_dict = {
     "PendulumPSDRunnerCfg": ".pendulum.pendulum_PSD_config",
     "Go2RunnerCfg": ".go2.go2_config",
     "Go2TrotRunnerCfg": ".go2.go2trot_config",
-    "Go2OscPushGlideDeployRunnerCfg": ".go2.go2osc_deploy_config",
+    "Go2OscPushGlideDeployRunnerCfg": ".go2.go2osc_push_glide_deploy_config",
 }
 
 task_dict = {
