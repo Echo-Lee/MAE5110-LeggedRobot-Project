@@ -33,6 +33,8 @@ The critic and rewards use simulator state. Shared observation definitions and
 feedback computations are in ``go2osc_onboard.py``.
 """
 
+import math
+
 import torch
 
 from gym.envs.go2.go2osc_est import Go2OscPushGlideEst
@@ -360,6 +362,30 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
 
     # ── Step and reset ─────────────────────────────────────────────────────
 
+    def configure_playback_ema(self, time_constant):
+        """Enable BRG action filtering for playback, leaving training unchanged."""
+        if not math.isfinite(time_constant) or time_constant <= 0:
+            raise ValueError("EMA time constant must be finite and > 0")
+        self._playback_ema_alpha = -math.expm1(-self.dt / time_constant)
+        # Enter playback from the current applied target, as robot takeover does.
+        self._playback_ema_target = self.dof_pos_target.clone()
+
+    def _limit_joint_targets(self):
+        # Exported policy clamps before MainController applies its EMA.
+        super()._limit_joint_targets()
+        if hasattr(self, "_playback_ema_target"):
+            previous = self._playback_ema_target
+            alpha = self._playback_ema_alpha
+            self.dof_pos_target.copy_(
+                alpha * self.dof_pos_target + (1 - alpha) * previous
+            )
+            previous.copy_(self.dof_pos_target)
+
+    def set_learning(self, enabled):
+        super().set_learning(enabled)
+        if enabled and hasattr(self, "_playback_ema_target"):
+            del self._playback_ema_target
+
     def _post_decimation_step(self):
         self._stop_on_broken_simulation()
         super()._post_decimation_step()  # ends with the estimator's step
@@ -367,6 +393,8 @@ class Go2OscPushGlideDeploy(Go2OscPushGlideEst):
 
     def _reset_idx(self, reset_mask):
         super()._reset_idx(reset_mask)
+        if hasattr(self, "_playback_ema_target"):
+            masked_update(self._playback_ema_target, self.dof_pos_target, reset_mask)
         if not hasattr(self, "estimator"):  # reset() also runs during __init__
             return
         # The parent governed the command before the estimator saw the new

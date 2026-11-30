@@ -235,6 +235,11 @@ resets; see [limitations and validation scope](#limitations-and-validation-scope
 
 ### Resume or play with the saved configuration
 
+For `go2osc_push_glide_deploy`, playback defaults to no action EMA. Add
+`--ema_time_const 0.095` to filter clamped joint targets once per control step;
+omit it for the original xl2339 behavior. This also works with `--original_cfg`
+and does not enable filtering during training.
+
 Each training run stores its Python configuration sources below
 `logs/<experiment>/<run>/files/`. Pass `--original_cfg` to reconstruct the
 environment and runner configs from that snapshot instead of using the current

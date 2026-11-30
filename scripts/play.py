@@ -69,6 +69,13 @@ def get_play_args(argv=None):
     )
     parser.add_argument("--headless", action="store_true", default=False)
     parser.add_argument(
+        "--ema_time_const",
+        type=float,
+        default=None,
+        help="Enable Osc playback action EMA with this time constant in seconds "
+        "(e.g. 0.095); omitted means no EMA.",
+    )
+    parser.add_argument(
         "--backend",
         type=str,
         default="mujoco",
@@ -141,6 +148,11 @@ def get_play_args(argv=None):
         "Use --no-keyboard to disable.",
     )
     args = parser.parse_args(argv)
+    if args.ema_time_const is not None:
+        if not math.isfinite(args.ema_time_const) or args.ema_time_const <= 0:
+            parser.error("--ema_time_const must be finite and positive")
+        if args.task != "go2osc_push_glide_deploy":
+            parser.error("--ema_time_const requires --task go2osc_push_glide_deploy")
     if args.basic_visuals and args.backend != "mujoco":
         parser.error("--basic-visuals requires --backend mujoco")
     if args.friction is not None and (
@@ -263,6 +275,9 @@ def setup(args):
     env = make_play_env(args, env_cfg)
     runner = task_registry.make_alg_runner(env, train_cfg)
     runner.switch_to_eval()
+    if args.ema_time_const is not None:
+        env.configure_playback_ema(args.ema_time_const)
+        print(f"Playback action EMA: time constant {args.ema_time_const:g} s")
     return env, runner
 
 

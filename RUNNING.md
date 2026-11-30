@@ -102,6 +102,10 @@ PYTHONPATH=. uv run --frozen mjpython scripts/play.py \
     --friction 0.05 --basic-visuals --seed 123 --keyboard
 ```
 
+Playback action EMA is off by default. Add `--ema_time_const 0.095` to
+compare the same checkpoint with BRG-style target smoothing (after joint
+limits, once per control step). Training remains unfiltered.
+
 On Linux replace `mjpython` with `python`. I/K adjust forward velocity, J/L
 lateral velocity and N/M yaw rate. R resets while retaining the command;
 Esc exits. For a fixed command, replace `--keyboard` with
