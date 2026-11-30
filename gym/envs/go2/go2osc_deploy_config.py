@@ -133,6 +133,8 @@ class Go2OscPushGlideDeployRunnerCfg(Go2OscPushGlideRobustRunnerCfg):
     class critic(Go2OscPushGlideRobustRunnerCfg.critic):
         class reward(Go2OscPushGlideRobustRunnerCfg.critic.reward):
             class weights(Go2OscPushGlideRobustRunnerCfg.critic.reward.weights):
+                # CoT ablation: isolate its effect on learning to move.
+                cost_of_transport = 0.0
                 # Keep the joint angles off their stops: per joint 0 outside
                 # the margin, 1 at the limit.
                 joint_limit_margin = 2.0

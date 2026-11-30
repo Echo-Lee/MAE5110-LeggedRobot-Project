@@ -72,6 +72,8 @@ With 4096 environments, each iteration collects 16 steps per environment
 (65536 transitions), half the xl2339 baseline of 32. PPO minibatch size
 stays at 16384 with 32 updates, so nominal sample reuse rises from four
 to eight passes. The iteration-based curricula are unchanged.
+The current ablation sets the CoT reward weight to `0.0` (baseline: `3.0`);
+all other reward weights are unchanged. Start a fresh run for comparison.
 This task uses MuJoCo CPU or MuJoCo Warp (`--backend mujoco`).
 
 For Linux/NVIDIA training, verify `nvidia-smi`, then:
