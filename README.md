@@ -2,9 +2,10 @@
 
 Clone the repo:
 
-```git clone https://github.com/LampLighterLab/BigRedGym.git```
-
-Then, enter the BigRedGym folder.
+```sh
+git clone --branch dev-chenyuli --single-branch https://github.com/Echo-Lee/MAE5110-LeggedRobot-Project.git
+cd MAE5110-LeggedRobot-Project
+```
 
 Create the venv using uv:
 
@@ -52,6 +53,19 @@ uv run --frozen scripts/train.py --task=go2trot --device=cpu --num_envs=16 --hea
 ```
 
 # Training
+
+## Go2 Osc (GPU)
+
+```sh
+uv sync --frozen --extra gpu
+uv run --frozen --extra gpu scripts/train.py \
+  --task go2osc_push_glide_deploy --device cuda:0 --num_envs 4096 \
+  --max_iterations 4000 --headless --disable_wandb
+```
+
+In our MoLab run, 4000 iterations took approximately **3 hours**, about half the previous training time. This setup uses 16 rollout steps per environment (previously 32), with 100 Hz control and 500 Hz physics.
+
+## Other tasks
 
 To train, run ```scripts/train.py```:
 
