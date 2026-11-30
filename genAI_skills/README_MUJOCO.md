@@ -358,6 +358,22 @@ execution evidence, not learned-policy quality or a GPU throughput benchmark.
 Fresh-process tests block simulator/SDK imports while loading the full bundle
 and assembling 58-input observations from synthetic LowState messages.
 
+Actor/Critic `RunningMeanStd` uses the selected branch's weighted population
+moments and counts every sample axis. The original BRG implementation could
+compute the mean from a product of variances on similarly sized batches,
+mixed variance denominators, and undercounted `[steps, environments, features]`
+inputs. Ten mathematical regressions failed before this correction. Tests now
+compare against concatenated samples, including single-sample and multi-axis
+inputs, and verify actual Actor/Critic statistics and checkpoint evaluation.
+A same-seed 128-environment, 16-step, two-iteration CPU comparison used two
+normalization warmup steps, optimizer batches of 128 and two gradient steps;
+both networks and the concurrent estimator updated with finite parameters.
+This short run checks execution, not convergence or GPU performance.
+The correction preserves checkpoint field names and evaluation of saved
+statistics. Loading an old checkpoint does not reconstruct its past statistics;
+already corrupted moments are not automatically repaired. Fresh training uses
+the corrected statistics, and old policies require separate reevaluation.
+
 The new task's per-foot friction path is implemented for MuJoCo CPU/Warp;
 physical CPU contact routing is tested. Warp and real Go2 behavior have not
 been tested on this macOS host. VSim does not implement the required per-body
