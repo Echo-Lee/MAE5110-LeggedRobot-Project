@@ -115,13 +115,16 @@ def test_callbacks_run_without_model_loading_or_training_imports():
         pieces = implementation.get_custom_obs_pieces()
         for step in range(100):
             remote.lin_vel_x = 1.0 if step < 50 else 0.0
-            implementation.update_custom_buffers(controller, step / 100.)
+            implementation.update_custom_buffers(controller, step / cfg.ctrl_freq)
             for name, size in ONBOARD_OBSERVATIONS.items():
                 value = pieces[name](controller, message)
                 assert value.shape == (size,) and torch.isfinite(value).all()
-        assert controller.go2osc_onboard.history.shape[1] == 50
+        layout = DEPLOY_SETTINGS["estimator"]
+        length = layout["frames"] * layout["stride"]
+        assert controller.go2osc_onboard.history.shape[1] == length
         assert cfg.ema_time_const == .01
-        assert abs(cfg.ema_smoothing_factor - (1 - math.exp(-1))) < 1e-7
+        alpha = 1 - math.exp(-1 / (cfg.ctrl_freq * .01))
+        assert abs(cfg.ema_smoothing_factor - alpha) < 1e-7
         assert (cfg.kp, cfg.kd) == (20., .5)
         print("CALLBACKS_OK: supplied estimator, 100 steps, no model loading")
         """

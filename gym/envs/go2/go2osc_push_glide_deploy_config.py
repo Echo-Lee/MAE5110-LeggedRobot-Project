@@ -24,6 +24,11 @@ DEPLOY_ACTOR_OBSERVATIONS = ACTOR_OBSERVATIONS
 
 class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
     class control(Go2OscPushGlideRobustCfg.control):
+        # 50 Hz control, the rate the robot's onboard computer can hold (the
+        # 100 Hz loop ran at about 42 Hz on hardware). Physics stays at
+        # 500 Hz, so each control step is 10 physics steps.
+        ctrl_frequency = 50
+        desired_sim_frequency = 500
         # Joint targets stay this far [rad] inside the joint limits: the
         # real Go2's limits are hard stops. The margin provides clearance
         # for dynamic tracking error as joints move toward their limits.
@@ -65,9 +70,9 @@ class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
             "foot_traction_est",
             "foot_vel_rel_base",
         ]
-        # 25 frames, every 2nd control step: 0.5 s of history at 100 Hz.
+        # 25 frames, every control step: 0.5 s of history at 50 Hz.
         frames = 25
-        stride = 2
+        stride = 1
         hidden_dims = [512, 256, 128]
         # Keep training on the true labels while PPO trains the policy.
         learn = True
@@ -87,8 +92,10 @@ class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
             accelerometer_bias = 0.2
 
         learning_rate = 3.0e-4
-        samples_per_step = 256  # random envs kept per control step
-        update_interval = 24  # control steps between updates
+        # Per control step at 50 Hz: twice the 100 Hz values per step, so
+        # the samples per second and updates per second are unchanged.
+        samples_per_step = 512  # random envs kept per control step
+        update_interval = 12  # control steps between updates (0.24 s)
         gradient_steps = 4  # Adam steps per update
         # Freeze input normalization after the initial estimator updates.
         normalization_updates = 300
@@ -119,6 +126,8 @@ class Go2OscPushGlideDeployRunnerCfg(Go2OscPushGlideRobustRunnerCfg):
         rollout_size = 4096 * 16
 
     class actor(Go2OscPushGlideRobustRunnerCfg.actor):
+        # One action per control step (control.ctrl_frequency).
+        frequency = 50
         obs = DEPLOY_ACTOR_OBSERVATIONS
 
         class noise(Go2OscPushGlideRobustRunnerCfg.actor.noise):

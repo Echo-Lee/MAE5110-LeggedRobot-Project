@@ -193,7 +193,8 @@ def test_onboard_follows_the_environment_step_by_step(env):
         fastest["speed"] = max(fastest["speed"], env.clock_speed_obs.abs().max().item())
 
     compared = _drive(env, 160, compare)
-    assert compared >= 120, f"only {compared} steps before a fall"
+    # At least 1.2 s of the run compared before a fall, at any control rate.
+    assert compared * env.dt >= 1.2, f"only {compared} steps before a fall"
     assert worst["command"] < 1e-3, worst
     assert worst["phase"] < 1e-3, worst
     assert worst["speed"] < 1e-4, worst
@@ -304,7 +305,8 @@ def test_deploy_file_reproduces_the_training_observation(env, capsys):
         worst["action"] = max(worst["action"], (action - reference).abs().max().item())
 
     compared = _drive(env, 160, compare)
-    assert compared >= 120, f"only {compared} steps before a fall"
+    # At least 1.2 s of the run compared before a fall, at any control rate.
+    assert compared * env.dt >= 1.2, f"only {compared} steps before a fall"
     assert worst["observation"] < 2e-3, worst
     assert worst["action"] < 2e-2, worst
 
@@ -360,7 +362,9 @@ def test_callback_sets_ema_once_and_clamps_before_filtering(env):
     assert controller.rl_controller.policy is wrapped
     assert isinstance(wrapped, ClampedPolicy)
     assert cfg.ema_time_const == 0.01
-    assert cfg.ema_smoothing_factor == pytest.approx(1 - math.exp(-1))
+    assert cfg.ema_smoothing_factor == pytest.approx(
+        1 - math.exp(-(1.0 / cfg.ctrl_freq) / cfg.ema_time_const)
+    )
     assert (cfg.kp, cfg.kd) == (20.0, 0.5)
     torch.testing.assert_close(
         controller.rl_controller.act(torch.zeros(58)),
@@ -426,3 +430,104 @@ def test_explicit_profile_matches_training(env):
         rtol=0,
         atol=0,
     )
+
+
+# ── Hand-over gain ramp and control rate ────────────────────────────────────
+
+
+def _standing_message():
+    return SimpleNamespace(
+        motor_state=[
+            SimpleNamespace(q=q, dq=0.0, tau_est=0.0) for q in [0.0, 0.66, -1.36] * 4
+        ],
+        imu_state=SimpleNamespace(
+            quaternion=[1.0, 0.0, 0.0, 0.0],
+            gyroscope=[0.0, 0.0, 0.0],
+            accelerometer=[0.0, 0.0, 9.81],
+        ),
+    )
+
+
+def _ramp_controller(implementation, state="RECOVERY"):
+    cfg = DeployConfig(implementation)
+    controller = SimpleNamespace(
+        cfg=cfg,
+        rl_controller=SimpleNamespace(policy=torch.nn.Linear(58, 12)),
+        remote_controller=SimpleNamespace(lin_vel_x=0.0, lin_vel_y=0.0, yaw_vel=0.0),
+        last_lowstate_msg=_standing_message(),
+        last_action=torch.zeros(2, 12),
+        _state=SimpleNamespace(name=state),
+    )
+    for key, value in implementation.get_custom_buffers_dict().items():
+        setattr(controller, key, value)
+    return controller
+
+
+class _ZeroEstimator(torch.nn.Module):
+    config = {
+        key: DEPLOY_SETTINGS["estimator"][key]
+        for key in ("features", "feature_dims", "frames", "stride")
+    }
+    target_scale = torch.ones(4)
+
+    def forward(self, window):
+        return torch.tensor([[0.5, 0.0, 0.0, 0.0]]).expand(window.shape[0], -1)
+
+
+def test_gain_schedule_falls_linearly_from_the_stand_to_the_trained_gains():
+    implementation = Go2OscPushGlide()
+    start = (implementation.gain_ramp_start_kp, implementation.gain_ramp_start_kd)
+    trained = (implementation.kp, implementation.kd)
+    assert start == (30.0, 2.0) and trained == (20.0, 0.5)
+    assert implementation.gains_at(None) == start
+    assert implementation.gains_at(0.0) == start
+    half = implementation.gains_at(implementation.gain_ramp_seconds / 2)
+    assert half == pytest.approx(((30.0 + 20.0) / 2, (2.0 + 0.5) / 2))
+    assert implementation.gains_at(implementation.gain_ramp_seconds) == trained
+    assert implementation.gains_at(10.0) == trained
+    implementation.gain_ramp_seconds = 0.0
+    assert implementation.gains_at(0.0) == trained
+
+
+def test_runner_sends_the_ramped_gains_through_the_hand_over(capsys):
+    implementation = Go2OscPushGlide()
+    implementation.set_estimator(_ZeroEstimator())
+    controller = _ramp_controller(implementation)
+    dt = 1.0 / controller.cfg.ctrl_freq
+    # Before the hand-over the lowcmd carries the stand gains.
+    for step in range(10):
+        implementation.update_custom_buffers(controller, step * dt)
+        assert (controller.cfg.kp, controller.cfg.kd) == (30.0, 2.0)
+    controller._state = SimpleNamespace(name="CUSTOM_CTRL")
+    takeover = 10 * dt
+    seen = []
+    for step in range(int(2.0 / dt)):
+        implementation.update_custom_buffers(controller, takeover + step * dt)
+        seen.append((controller.cfg.kp, controller.cfg.kd))
+    report = capsys.readouterr().out
+    assert "go2osc gain ramp | kp 30 -> 20, kd 2 -> 0.5 over 1 s" in report
+    assert seen[0] == (30.0, 2.0)
+    kps = [kp for kp, _ in seen]
+    assert all(a >= b for a, b in zip(kps, kps[1:]))  # never steps back up
+    assert max(a - b for a, b in zip(kps, kps[1:])) <= 10.0 * dt + 1e-9  # no jump
+    assert seen[-1] == (20.0, 0.5)
+    # Leaving the policy (e.g. recovery) restores the stand gains, and a
+    # new hand-over ramps again from the start.
+    controller._state = SimpleNamespace(name="RECOVERY")
+    implementation.update_custom_buffers(controller, 100.0)
+    assert (controller.cfg.kp, controller.cfg.kd) == (30.0, 2.0)
+    controller._state = SimpleNamespace(name="CUSTOM_CTRL")
+    implementation.update_custom_buffers(controller, 101.0)
+    assert (controller.cfg.kp, controller.cfg.kd) == (30.0, 2.0)
+
+
+def test_runner_loop_runs_at_the_task_rate():
+    implementation = Go2OscPushGlide()
+    assert implementation.ctrl_freq == 50
+    cfg = DeployConfig(implementation)
+    assert cfg.ctrl_freq == 50
+    assert DEPLOY_SETTINGS["dt"] == pytest.approx(1.0 / cfg.ctrl_freq)
+    # Tasks that do not set a rate keep the runner's 100 Hz.
+    from go2_deploy.utility.import_custom_impl import load_custom_impl
+
+    assert DeployConfig(load_custom_impl("go2trot")).ctrl_freq == 100

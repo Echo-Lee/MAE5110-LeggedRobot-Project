@@ -452,8 +452,9 @@ TARGET_OFFSET_BOUNDS = [
     torch.minimum(_limits[:, 1] - 0.2 - _posture, _action_bound).tolist(),
 ]
 DEPLOY_SETTINGS = {
-    "dt": 0.01,
-    "substeps": 5,
+    # 50 Hz control over 500 Hz physics: 10 oscillator substeps per step.
+    "dt": 0.02,
+    "substeps": 10,
     "weight": 159.67154,
     "default_dof_pos": DEFAULT_DOF_POS,
     "leg_geometry": {
@@ -514,7 +515,7 @@ DEPLOY_SETTINGS = {
         ],
         "feature_dims": [3, 3, 3, 12, 12, 12, 8, 3, 12, 12, 8, 12],
         "frames": 25,
-        "stride": 2,
+        "stride": 1,  # every 50 Hz step: 0.5 s of history
         "scales": {
             "base_ang_vel": [0.3, 0.3, 0.1],
             "projected_gravity": [1.0],
@@ -620,9 +621,17 @@ def standing_report(onboard, sensors):
 
 class Go2OscPushGlide(CustomConfig):
     task_name = "go2osc_push_glide_deploy"
-    ctrl_freq = 100
+    ctrl_freq = 50
+    # PD gains the policy was trained with.
     kp = 20.0
     kd = 0.5
+    # Gain ramp at the hand-over. The stand before it holds the robot with
+    # stiffer gains; switching to the trained ones in one step lets the legs
+    # give way under the body's weight. The policy starts at these gains,
+    # and they fall linearly to kp/kd over gain_ramp_seconds. 0 disables it.
+    gain_ramp_start_kp = 30.0
+    gain_ramp_start_kd = 2.0
+    gain_ramp_seconds = 1.0
     exp_moving_avg = True
     ema_time_const = 0.01
 
@@ -708,7 +717,20 @@ class Go2OscPushGlide(CustomConfig):
             "go2osc_command": torch.zeros(3),
             "go2osc_running": False,
             "go2osc_checked": False,
+            "go2osc_ramp_start": None,
         }
+
+    def gains_at(self, elapsed):
+        """(kp, kd) a given time [s] after the hand-over; None: before it."""
+        if elapsed is None:
+            fraction = 0.0
+        elif self.gain_ramp_seconds <= 0:
+            fraction = 1.0
+        else:
+            fraction = min(1.0, max(0.0, elapsed / self.gain_ramp_seconds))
+        kp = self.gain_ramp_start_kp + (self.kp - self.gain_ramp_start_kp) * fraction
+        kd = self.gain_ramp_start_kd + (self.kd - self.gain_ramp_start_kd) * fraction
+        return kp, kd
 
     def update_custom_buffers(self, main_controller, t):
         if not main_controller.go2osc_checked:
@@ -730,7 +752,19 @@ class Go2OscPushGlide(CustomConfig):
         else:
             observations = onboard.reset(sensors, command)
         if running and not main_controller.go2osc_running:
+            main_controller.go2osc_ramp_start = t
             print(standing_report(onboard, sensors), flush=True)
+            print(
+                f"go2osc gain ramp | kp {self.gain_ramp_start_kp:g} -> {self.kp:g}, "
+                f"kd {self.gain_ramp_start_kd:g} -> {self.kd:g} "
+                f"over {self.gain_ramp_seconds:g} s",
+                flush=True,
+            )
+        # The lowcmd built after this callback uses cfg.kp / cfg.kd.
+        start = main_controller.go2osc_ramp_start if running else None
+        main_controller.cfg.kp, main_controller.cfg.kd = self.gains_at(
+            None if start is None else t - start
+        )
         main_controller.go2osc_observations = observations
         main_controller.go2osc_command = command[0].clone()
         main_controller.go2osc_running = running

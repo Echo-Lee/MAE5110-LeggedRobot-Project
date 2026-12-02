@@ -15,7 +15,7 @@ hardware variation, and a concurrently trained state estimator:
                 starts at rest, so its controller starts v_t at zero
     clocks      driven by foot load from joint torques (F = -(J^T)^-1 tau)
                 and gated by foot velocity from joint speeds (J qdot),
-                both sampled once per control step, as the robot's 100 Hz
+                both sampled once per control step, as the robot's 50 Hz
                 loop samples them
     estimator   trained on the true friction and velocity while PPO trains
                 the policy; saved in every checkpoint

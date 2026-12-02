@@ -24,7 +24,7 @@ uv run --frozen --extra gpu python scripts/train.py \
     --headless --disable_wandb
 ```
 
-This uses 100 Hz control, 500 Hz physics, and 16 rollout steps per environment.
+This uses 50 Hz control, 500 Hz physics, and 16 rollout steps per environment.
 
 Outputs are saved in `logs/go2osc_push_glide_deploy/<run>/`:
 
@@ -76,7 +76,7 @@ policy's observation vector.
 
 ### Networks used during deployment
 
-Both the actor and estimator run at 100 Hz.
+Both the actor and estimator run at 50 Hz.
 
 - **Actor:** converts 58 current observations (IMU and joint state, commands,
   previous joint targets, oscillator/controller state, and estimated friction

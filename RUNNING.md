@@ -67,7 +67,8 @@ Step by step, wired and wireless: [DEPLOY.md](DEPLOY.md).
 estimator together from scratch. The actor has 58 inputs and 12 joint-target
 outputs; the training critic has 75 inputs. Ground friction spans `[0.05, 1.0]`
 and forward commands span `[-1.0, 2.0]` m/s, including standing and turning.
-Control runs at 100 Hz and physics at 500 Hz.
+Control runs at 50 Hz and physics at 500 Hz (10 physics steps per control
+step); the 100 Hz loop only reached about 42 Hz on the robot.
 With 4096 environments, each iteration collects 16 steps per environment
 (65536 transitions), half the xl2339 baseline of 32. PPO minibatch size
 stays at 16384 with 32 updates, so nominal sample reuse rises from four
@@ -156,9 +157,9 @@ cfg.custom_impl.set_estimator(loaded_estimator)
 
 The supplied model's forward method returns scaled targets `[mu, vx, vy, vz]`;
 the custom callback multiplies by `target_scale` to obtain physical units. It
-constructs the 25-frame, stride-2 history from 100 Hz proprioceptive signals
-and runs estimation every control step. Oscillator integration uses five 2 ms
-substeps per control step. No additional external sensor is required.
+constructs the 25-frame, stride-1 history (0.5 s) from 50 Hz proprioceptive
+signals and runs estimation every control step. Oscillator integration uses ten
+2 ms substeps per control step. No additional external sensor is required.
 
 `set_estimator` is an **additional Osc hook**, not part of upstream CustomConfig.
 The unchanged upstream actor-only loader does not call it automatically.
@@ -167,7 +168,13 @@ loader; this connection must be made by the staff deployment program. Missing
 estimator integration produces an explicit error before controller startup.
 
 The first custom callback sets KP 20, KD 0.5 and deployment EMA **0.01 s**
-(alpha about 0.632 at 100 Hz), and clamps actor targets before the public
+(alpha about 0.865 at 50 Hz), and clamps actor targets before the public
 controller applies EMA once. No policy weights or paths are read here.
+
+At the hand-over to the policy the gains do not jump from the stand to KP 20 /
+KD 0.5. They start at `gain_ramp_start_kp` / `gain_ramp_start_kd` (30 / 2, the
+runner's defaults) and fall linearly to the trained gains over
+`gain_ramp_seconds` (1 s); set it to 0 to switch in one step. The terminal
+prints the ramp at the hand-over, and `control.csv` logs `kp`/`kd` every step.
 `rl_controller.py`, `policy_bundle.py` and the public deployment utility match
 the upstream base. Training remains unfiltered.
