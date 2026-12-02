@@ -341,7 +341,7 @@ def test_estimator_with_different_history_cannot_be_bound(env):
         Go2OscPushGlide().set_estimator(model)
 
 
-def test_callback_sets_ema_once_and_clamps_before_filtering(env):
+def test_callback_turns_smoothing_off_and_clamps(env):
     implementation = Go2OscPushGlide()
     implementation.set_estimator(copy.deepcopy(env.estimator.model))
     cfg = DeployConfig(implementation)
@@ -361,10 +361,8 @@ def test_callback_sets_ema_once_and_clamps_before_filtering(env):
     implementation.update_custom_buffers(controller, 0.01)
     assert controller.rl_controller.policy is wrapped
     assert isinstance(wrapped, ClampedPolicy)
-    assert cfg.ema_time_const == 0.01
-    assert cfg.ema_smoothing_factor == pytest.approx(
-        1 - math.exp(-(1.0 / cfg.ctrl_freq) / cfg.ema_time_const)
-    )
+    # Actions reach the motors unfiltered, as in training.
+    assert cfg.exp_moving_avg is False
     assert (cfg.kp, cfg.kd) == (20.0, 0.5)
     torch.testing.assert_close(
         controller.rl_controller.act(torch.zeros(58)),

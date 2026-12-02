@@ -26,9 +26,16 @@ class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
     class control(Go2OscPushGlideRobustCfg.control):
         # 50 Hz control, the rate the robot's onboard computer can hold (the
         # 100 Hz loop ran at about 42 Hz on hardware). Physics stays at
-        # 500 Hz, so each control step is 10 physics steps.
+        # 500 Hz, so each control step is 10 physics steps. (At 250 Hz a
+        # PD-held stand jitters and collapses in sim; 500 Hz settles.)
         ctrl_frequency = 50
         desired_sim_frequency = 500
+        # Time from a joint target leaving the policy to the motors acting on
+        # it [s], one value per robot and episode. The 2026-12-02 hardware
+        # log is reproduced in sim only with 40-60 ms of lag beyond the
+        # control period (compute, DDS, sensor age, motor response), so
+        # training covers up to 40 ms instead of the inherited 20 ms.
+        actuation_delay_range = [0.0, 0.04]
         # Joint targets stay this far [rad] inside the joint limits: the
         # real Go2's limits are hard stops. The margin provides clearance
         # for dynamic tracking error as joints move toward their limits.
@@ -144,6 +151,12 @@ class Go2OscPushGlideDeployRunnerCfg(Go2OscPushGlideRobustRunnerCfg):
             class weights(Go2OscPushGlideRobustRunnerCfg.critic.reward.weights):
                 # CoT ablation: isolate its effect on learning to move.
                 cost_of_transport = 0.0
+                # Joint-target smoothness. _reward_action_rate divides the
+                # per-step target change by (dt * decimation)^2, so at 50 Hz
+                # (dt 0.02, decimation 10) the same motion is charged 1/4 of
+                # what it was at 100 Hz (0.01, 5). 4x the inherited 0.01
+                # restores the 100 Hz penalty. action_rate2 is unaffected.
+                action_rate = 0.04
                 # Keep the joint angles off their stops: per joint 0 outside
                 # the margin, 1 at the limit.
                 joint_limit_margin = 2.0

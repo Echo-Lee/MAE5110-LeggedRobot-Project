@@ -122,9 +122,7 @@ def test_callbacks_run_without_model_loading_or_training_imports():
         layout = DEPLOY_SETTINGS["estimator"]
         length = layout["frames"] * layout["stride"]
         assert controller.go2osc_onboard.history.shape[1] == length
-        assert cfg.ema_time_const == .01
-        alpha = 1 - math.exp(-1 / (cfg.ctrl_freq * .01))
-        assert abs(cfg.ema_smoothing_factor - alpha) < 1e-7
+        assert cfg.exp_moving_avg is False
         assert (cfg.kp, cfg.kd) == (20., .5)
         print("CALLBACKS_OK: supplied estimator, 100 steps, no model loading")
         """

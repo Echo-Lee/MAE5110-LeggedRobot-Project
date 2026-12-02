@@ -632,7 +632,10 @@ class Go2OscPushGlide(CustomConfig):
     gain_ramp_start_kp = 30.0
     gain_ramp_start_kd = 2.0
     gain_ramp_seconds = 1.0
-    exp_moving_avg = True
+    # No action smoothing: training applies every action unfiltered, and in
+    # sim smoothing turned slow-loop, high-lag runs into fast forward falls.
+    # ema_time_const only matters if exp_moving_avg is switched back on.
+    exp_moving_avg = False
     ema_time_const = 0.01
 
     def __init__(self):

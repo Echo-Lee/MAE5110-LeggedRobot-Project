@@ -167,9 +167,9 @@ Supplying the file alone therefore does not add estimator support to that
 loader; this connection must be made by the staff deployment program. Missing
 estimator integration produces an explicit error before controller startup.
 
-The first custom callback sets KP 20, KD 0.5 and deployment EMA **0.01 s**
-(alpha about 0.865 at 50 Hz), and clamps actor targets before the public
-controller applies EMA once. No policy weights or paths are read here.
+The first custom callback sets KP 20, KD 0.5 and turns the deployment action
+EMA **off**, matching training (in sim, smoothing turned slow-loop, high-lag
+runs into fast forward falls), and clamps actor targets. No policy weights or paths are read here.
 
 At the hand-over to the policy the gains do not jump from the stand to KP 20 /
 KD 0.5. They start at `gain_ramp_start_kp` / `gain_ramp_start_kd` (30 / 2, the
