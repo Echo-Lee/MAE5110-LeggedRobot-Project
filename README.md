@@ -6,7 +6,7 @@ The policy and its friction/body-velocity estimator are trained together.
 ## Installation
 
 ```sh
-git clone --branch dev-chenyuli --single-branch https://github.com/Echo-Lee/MAE5110-LeggedRobot-Project.git
+git clone --branch ti237CU/warp-cuda-graph --single-branch https://github.com/Echo-Lee/MAE5110-LeggedRobot-Project.git
 cd MAE5110-LeggedRobot-Project
 uv sync --frozen
 ```
@@ -20,7 +20,7 @@ On a machine with an NVIDIA GPU:
 ```sh
 uv run --frozen --extra gpu python scripts/train.py \
     --task go2osc_push_glide_deploy --backend mujoco --device cuda:0 \
-    --num_envs 4096 --max_iterations 2000 --save_interval 100 --seed 0 \
+    --num_envs 4096 --max_iterations 2500 --save_interval 100 --seed 0 \
     --headless --disable_wandb
 ```
 
@@ -44,7 +44,7 @@ Use `mjpython` for the MuJoCo viewer:
 ```sh
 uv run --frozen mjpython scripts/play.py \
     --task go2osc_push_glide_deploy --backend mujoco --device cpu --num_envs 1 \
-    --load_run RUN_DIRECTORY --checkpoint 2000 --original_cfg \
+    --load_run RUN_DIRECTORY --checkpoint 2500 --original_cfg \
     --friction 0.3 --basic-visuals --keyboard --friction 0.1
 ```
 
