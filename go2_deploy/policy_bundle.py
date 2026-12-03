@@ -3,6 +3,7 @@
 Layout of a bundle directory:
 
     policy.pt           TorchScript actor (obs normalization traced in)
+    estimator.pt        optional estimator config, weights, normalization/scaling
     deploy_meta.json    obs layout, scaling, posture, gains, provenance, hash
 
 Deploying from a bundle means the obs/action scaling can never drift away
@@ -56,8 +57,8 @@ def _save_torchscript(actor, path):
     torch.jit.save(traced, path)
 
 
-def export_bundle(actor, cfg, out_dir, provenance=None):
-    """Write actor + cfg as a bundle. Returns the path to deploy_meta.json."""
+def export_bundle(actor, cfg, out_dir, provenance=None, estimator_payload=None):
+    """Write actor, cfg and an optional estimator; return deploy_meta.json."""
     if actor.num_obs != cfg.obs_dim():
         raise ValueError(
             f"actor takes {actor.num_obs} obs, but cfg.obs_vector gives {cfg.obs_dim()}"
@@ -82,6 +83,9 @@ def export_bundle(actor, cfg, out_dir, provenance=None):
             **(provenance or {}),
         },
     }
+    if estimator_payload is not None:
+        torch.save(estimator_payload, os.path.join(out_dir, "estimator.pt"))
+        meta["estimator"] = {"file": "estimator.pt"}
     meta_path = os.path.join(out_dir, META_FILE)
     with open(meta_path, "w") as f:
         json.dump(meta, f, indent=2)
@@ -143,5 +147,22 @@ def load_bundle(bundle_dir, custom_impl=None):
         action = policy(torch.zeros(cfg.obs_dim()))
     if action.shape != (NUM_ACTIONS,):
         raise ValueError(f"policy output shape {tuple(action.shape)} != (12,)")
+
+    if "estimator" in meta:
+        from learning.modules.history_estimator import HistoryStateEstimator
+
+        estimator_path = os.path.join(bundle_dir, meta["estimator"]["file"])
+        payload = torch.load(estimator_path, map_location="cpu", weights_only=True)
+        config = payload["config"]
+        estimator = HistoryStateEstimator(
+            features=config["features"],
+            feature_dims=config["feature_dims"],
+            frames=config["frames"],
+            stride=config["stride"],
+            hidden_dims=config["hidden_dims"],
+            activation=config["activation"],
+        )
+        estimator.load_state_dict(payload["state_dict"])
+        cfg.custom_impl.set_estimator(estimator.eval())
 
     return policy, cfg

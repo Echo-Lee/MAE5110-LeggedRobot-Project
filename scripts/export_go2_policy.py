@@ -6,7 +6,8 @@ Run on the PC (it builds the training env to load the checkpoint):
     uv run --frozen python scripts/export_go2_policy.py --task go2trot --name trot_v1 \
         --run_name <run>
 
-Writes logs/policies/<name>/ (policy.pt, deploy_meta.json).
+Writes logs/policies/<name>/ (policy.pt, deploy_meta.json, and estimator.pt
+for go2osc_push_glide_deploy).
 The scaling recorded is DeployConfig's at export time, which inherits the
 training config: export right after training, before editing scales.
 """
@@ -14,6 +15,8 @@ training config: export right after training, before editing scales.
 import argparse
 import os
 import subprocess
+
+import torch
 
 from go2_deploy.deploy_config import DeployConfig
 from go2_deploy.policy_bundle import export_bundle
@@ -49,9 +52,24 @@ def main():
     custom_impl = load_custom_impl(args.task)
     cfg = DeployConfig(custom_impl)
     actor = setup_actor(args.run_name, cfg)
+
+    estimator_payload = None
+    if cfg.task_name == "go2osc_push_glide_deploy":
+        checkpoint = torch.load(
+            cfg.checkpoint_path, map_location="cpu", weights_only=True
+        )
+        state = checkpoint["env_state_dict"]
+        estimator_payload = {
+            "config": state["estimator_config"],
+            "state_dict": state["state_estimator"]["model"],
+        }
+        custom_impl.configure_runner(cfg)
+
     out_dir = os.path.join(args.out_root, args.name)
     provenance = {"run_dir": cfg.run_dir, "git_commit": git_commit()}
-    meta_path = export_bundle(actor, cfg, out_dir, provenance)
+    meta_path = export_bundle(
+        actor, cfg, out_dir, provenance, estimator_payload=estimator_payload
+    )
     print(f"Wrote {meta_path}")
 
 

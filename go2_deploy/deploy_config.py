@@ -66,6 +66,7 @@ class DeployConfig:
         )
         # Training run the policy came from; set by setup_actor()
         self.run_dir = None
+        self.checkpoint_path = None
 
         # s: how often terminal should print ctrl freq, instructions
         self.terminal_log_period = 2.0

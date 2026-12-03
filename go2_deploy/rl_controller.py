@@ -40,6 +40,8 @@ def setup_actor(run_name=None, deploy_cfg=None):
     if not any(run_dir.glob("model_*.pt")):
         raise FileNotFoundError(f"No model_*.pt checkpoint in {run_dir}")
     checkpoint = run_dir / select_model(str(run_dir), -1)
+    # Export the estimator from the exact checkpoint selected for this actor.
+    deploy_cfg.checkpoint_path = str(checkpoint)
 
     # Raises OriginalCfgError if the run's snapshot does not declare task_name
     with original_task_from_run(task_name, run_dir) as (task_class, env_cfg, train_cfg):
