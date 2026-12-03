@@ -171,10 +171,11 @@ The first custom callback sets KP 20, KD 0.5 and turns the deployment action
 EMA **off**, matching training (in sim, smoothing turned slow-loop, high-lag
 runs into fast forward falls), and clamps actor targets. No policy weights or paths are read here.
 
-At the hand-over to the policy the gains do not jump from the stand to KP 20 /
-KD 0.5. They start at `gain_ramp_start_kp` / `gain_ramp_start_kd` (30 / 2, the
-runner's defaults) and fall linearly to the trained gains over
-`gain_ramp_seconds` (1 s); set it to 0 to switch in one step. The terminal
-prints the ramp at the hand-over, and `control.csv` logs `kp`/`kd` every step.
+KP 20 / KD 0.5 are sent from the first control tick, so the policy only ever
+acts on the gains it was trained with (randomized by +-20% in training). The
+2026-12-02 hardware log shows no gain change at the hand-over: the robot went
+from Unitree's stand straight to the policy at KP 20 / KD 0.5, and the sim
+reproduction of that fall needs no gain change. `control.csv` logs `kp`/`kd`
+every step.
 `rl_controller.py`, `policy_bundle.py` and the public deployment utility match
 the upstream base. Training remains unfiltered.

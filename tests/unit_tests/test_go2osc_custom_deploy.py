@@ -430,7 +430,7 @@ def test_explicit_profile_matches_training(env):
     )
 
 
-# ── Hand-over gain ramp and control rate ────────────────────────────────────
+# ── Hand-over gains and control rate ─────────────────────────────────────────
 
 
 def _standing_message():
@@ -446,7 +446,7 @@ def _standing_message():
     )
 
 
-def _ramp_controller(implementation, state="RECOVERY"):
+def _gain_controller(implementation, state="RECOVERY"):
     cfg = DeployConfig(implementation)
     controller = SimpleNamespace(
         cfg=cfg,
@@ -472,51 +472,27 @@ class _ZeroEstimator(torch.nn.Module):
         return torch.tensor([[0.5, 0.0, 0.0, 0.0]]).expand(window.shape[0], -1)
 
 
-def test_gain_schedule_falls_linearly_from_the_stand_to_the_trained_gains():
-    implementation = Go2OscPushGlide()
-    start = (implementation.gain_ramp_start_kp, implementation.gain_ramp_start_kd)
-    trained = (implementation.kp, implementation.kd)
-    assert start == (30.0, 2.0) and trained == (20.0, 0.5)
-    assert implementation.gains_at(None) == start
-    assert implementation.gains_at(0.0) == start
-    half = implementation.gains_at(implementation.gain_ramp_seconds / 2)
-    assert half == pytest.approx(((30.0 + 20.0) / 2, (2.0 + 0.5) / 2))
-    assert implementation.gains_at(implementation.gain_ramp_seconds) == trained
-    assert implementation.gains_at(10.0) == trained
-    implementation.gain_ramp_seconds = 0.0
-    assert implementation.gains_at(0.0) == trained
-
-
-def test_runner_sends_the_ramped_gains_through_the_hand_over(capsys):
+def test_runner_sends_the_trained_gains_from_the_first_tick(capsys):
     implementation = Go2OscPushGlide()
     implementation.set_estimator(_ZeroEstimator())
-    controller = _ramp_controller(implementation)
+    controller = _gain_controller(implementation)
+    trained = (20.0, 0.5)
+    assert (implementation.kp, implementation.kd) == trained
     dt = 1.0 / controller.cfg.ctrl_freq
-    # Before the hand-over the lowcmd carries the stand gains.
+    # Before the hand-over, through it, and after: always the trained gains.
     for step in range(10):
         implementation.update_custom_buffers(controller, step * dt)
-        assert (controller.cfg.kp, controller.cfg.kd) == (30.0, 2.0)
+        assert (controller.cfg.kp, controller.cfg.kd) == trained
     controller._state = SimpleNamespace(name="CUSTOM_CTRL")
-    takeover = 10 * dt
-    seen = []
     for step in range(int(2.0 / dt)):
-        implementation.update_custom_buffers(controller, takeover + step * dt)
-        seen.append((controller.cfg.kp, controller.cfg.kd))
+        implementation.update_custom_buffers(controller, (10 + step) * dt)
+        assert (controller.cfg.kp, controller.cfg.kd) == trained
     report = capsys.readouterr().out
-    assert "go2osc gain ramp | kp 30 -> 20, kd 2 -> 0.5 over 1 s" in report
-    assert seen[0] == (30.0, 2.0)
-    kps = [kp for kp, _ in seen]
-    assert all(a >= b for a, b in zip(kps, kps[1:]))  # never steps back up
-    assert max(a - b for a, b in zip(kps, kps[1:])) <= 10.0 * dt + 1e-9  # no jump
-    assert seen[-1] == (20.0, 0.5)
-    # Leaving the policy (e.g. recovery) restores the stand gains, and a
-    # new hand-over ramps again from the start.
+    assert "go2osc check" in report
+    assert "ramp" not in report
     controller._state = SimpleNamespace(name="RECOVERY")
     implementation.update_custom_buffers(controller, 100.0)
-    assert (controller.cfg.kp, controller.cfg.kd) == (30.0, 2.0)
-    controller._state = SimpleNamespace(name="CUSTOM_CTRL")
-    implementation.update_custom_buffers(controller, 101.0)
-    assert (controller.cfg.kp, controller.cfg.kd) == (30.0, 2.0)
+    assert (controller.cfg.kp, controller.cfg.kd) == trained
 
 
 def test_runner_loop_runs_at_the_task_rate():
