@@ -7,3 +7,6 @@ class MuJoCoCfg:
     ccd_iterations = 35
     disableflags = 0
     solref = [0.02, 1.0]
+    # Warp backend on CUDA: replay the physics as captured CUDA graphs
+    # (same results, far less launch overhead). False forces eager.
+    cuda_graph = True
