@@ -1664,6 +1664,7 @@ class Go2OscPushGlide(Go2OscSpeedTargetMixin, Go2OscDirectional):
         super()._reset_idx(reset_mask)
         self._resample_variation(reset_mask)
         self._start_fast_slides(reset_mask)
+        self._start_standing(reset_mask)
         self._refresh_sensed_foot_load(reset_mask=reset_mask)
         self._refresh_traction_observations(reset_mask)
         self._refresh_friction_observation(reset_mask)
@@ -1784,6 +1785,9 @@ class Go2OscPushGlide(Go2OscSpeedTargetMixin, Go2OscDirectional):
             duration = getattr(cfg.commands, "sliding_stop_duration", None)
             if not number(duration) or duration <= 0.0:
                 raise ValueError("sliding_stop_duration must be finite and positive")
+        standing = getattr(getattr(cfg, "standing_starts", None), "probability", 0.0)
+        if not number(standing) or not 0.0 <= standing <= 1.0:
+            raise ValueError("standing_starts probability must lie in [0, 1]")
         slides = getattr(cfg, "fast_slides", None)
         slide_probability = getattr(slides, "probability", 0.0)
         if not number(slide_probability) or not 0.0 <= slide_probability <= 1.0:
@@ -1954,6 +1958,33 @@ class Go2OscPushGlide(Go2OscSpeedTargetMixin, Go2OscDirectional):
             and self._sliding_stops_enabled()
             and getattr(self, "_ground_friction_range", None) is not None
         )
+
+    # Standing starts: some fresh episodes start at rest, told to stand, as a
+    # robot is when the policy takes over from the stand controller.
+
+    def _start_standing(self, reset_mask):
+        """Start some freshly placed robots at rest with a zero command.
+
+        The base velocity drawn from init_state.root_vel_range is replaced by
+        zero and the command by zero until the next resample. A robot that
+        started a fast slide on this reset keeps it.
+        """
+        probability = getattr(
+            getattr(self.cfg, "standing_starts", None), "probability", 0.0
+        )
+        if probability <= 0.0:
+            return
+        draw = self._uniform((self.num_envs,), 0.0, 1.0)
+        chosen = reset_mask & self._physical_reset_mask & (draw < probability)
+        chosen &= ~(self._fast_slide_friction_override & reset_mask)
+        ids = chosen.nonzero(as_tuple=False).flatten()
+        if ids.numel() == 0:
+            return
+        self.root_states[ids, 7:13] = 0.0
+        self._backend.reset_state(chosen)
+        self._refresh_base_observations(chosen)
+        self.commands.masked_fill_(chosen.unsqueeze(1), 0.0)
+        self._sliding_stop_steps.masked_fill_(chosen, 0)
 
     def _start_fast_slides(self, reset_mask):
         """Start some freshly placed robots fast on low friction, told to stop.

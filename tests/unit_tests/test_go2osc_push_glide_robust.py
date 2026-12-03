@@ -1228,6 +1228,93 @@ def test_native_fast_slides_wait_for_a_fresh_episode():
         backend.close()
 
 
+def _standing(probability):
+    return type("standing_starts", (), {"probability": probability})
+
+
+def test_standing_starts_begin_at_rest_with_a_zero_command():
+    def configure(cfg):
+        cfg.fast_slides.probability = 0.0
+        cfg.standing_starts = _standing(1.0)
+
+    env, _, backend = _make_robust_env(num_envs=8, configure=configure)
+    try:
+        everyone = torch.ones(8, dtype=torch.bool)
+        env.terminated[:] = True
+        env._reset_idx(everyone)
+        # init_state.root_vel_range would start most robots moving.
+        assert torch.all(env.root_states[:, 7:13] == 0.0)
+        assert torch.all(env.base_lin_vel.abs() < 1e-6)
+        assert torch.count_nonzero(env.commands) == 0
+        assert torch.count_nonzero(env._sliding_stop_steps) == 0
+        torch.testing.assert_close(env._speed_reference, torch.zeros(8, 2))
+    finally:
+        backend.close()
+
+
+def test_standing_starts_leave_fast_slides_and_continued_timeouts_alone():
+    def configure(cfg):
+        cfg.init_state.reset_mode = "reset_to_basic"
+        cfg.fast_slides.probability = 1.0
+        cfg.standing_starts = _standing(1.0)
+
+    env, _, backend = _make_robust_env(num_envs=4, configure=configure)
+    try:
+        everyone = torch.ones(4, dtype=torch.bool)
+        env.terminated[:] = True
+        env._reset_idx(everyone)
+        speed = env.root_states[:, 7:9].norm(dim=1)
+        assert torch.all(speed >= 1.5)  # the fast slides kept their speed
+        env.root_states[:, 7:9] = 0.3
+        env.cfg.osc.timeout_physical_reset_probability = 0.0
+        env.timed_out[:] = True
+        env.terminated[:] = False
+        env._reset_idx(everyone)
+        assert torch.all(env.root_states[:, 7:9] == 0.3)  # continued, not placed
+    finally:
+        backend.close()
+
+
+@pytest.mark.parametrize("probability", [-0.1, 1.5, float("nan")])
+def test_standing_start_probability_is_validated(probability):
+    def configure(cfg):
+        cfg.standing_starts = _standing(probability)
+
+    with pytest.raises(ValueError, match="standing_starts"):
+        _make_robust_env(num_envs=1, configure=configure)
+
+
+def test_deploy_starting_postures_cover_the_robots_stand():
+    from gym.envs.go2.go2osc_push_glide_deploy_config import Go2OscPushGlideDeployCfg
+
+    cfg = Go2OscPushGlideDeployCfg()
+    assert cfg.standing_starts.probability == 0.25
+    ranges = cfg.init_state.dof_pos_range
+    # Joint angles held under Unitree's stand, 2026-12-02 hardware log.
+    stand = {"hip": (-0.07, 0.13), "thigh": (0.64, 0.84), "calf": (-1.61, -1.44)}
+    for joint, (low, high) in stand.items():
+        assert ranges[joint][0] < low and high < ranges[joint][1], joint
+
+    def configure(c):
+        c.init_state.dof_pos_range = ranges
+        c.fast_slides.probability = 0.0
+
+    env, _, backend = _make_robust_env(num_envs=64, configure=configure)
+    try:
+        env.terminated[:] = True
+        env._reset_idx(torch.ones(64, dtype=torch.bool))
+        pos = env.dof_pos.index_select(1, env.actuated_dof_indices)
+        for column, joint in enumerate(["hip", "thigh", "calf"] * 4):
+            low, high = ranges[joint]
+            values = pos[:, column]
+            assert torch.all((values >= low - 1e-6) & (values <= high + 1e-6))
+            assert values.max() - values.min() > 0.5 * (high - low)
+        # Every robot also starts with the target at the default posture.
+        assert torch.count_nonzero(env.dof_pos_target) == 0
+    finally:
+        backend.close()
+
+
 def test_tilt_past_the_fall_limit_ends_the_episode():
     env, _, backend = _make_robust_env(num_envs=4)
     try:
