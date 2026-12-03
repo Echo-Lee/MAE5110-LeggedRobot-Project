@@ -23,6 +23,24 @@ DEPLOY_ACTOR_OBSERVATIONS = ACTOR_OBSERVATIONS
 
 
 class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
+    class init_state(Go2OscPushGlideRobustCfg.init_state):
+        # Starting joint angles [rad], drawn per joint at every physical
+        # reset. They cover the stance the robot holds under Unitree's stand
+        # (2026-12-02 log: hip -0.07..0.13, thigh 0.64..0.84, calf
+        # -1.61..-1.44) with margin, so the estimator has seen a still robot
+        # in that posture. The inherited range was +-0.01 around default.
+        dof_pos_range = {
+            "hip": [-0.15, 0.15],
+            "thigh": [0.55, 0.90],
+            "calf": [-1.65, -1.25],
+        }
+
+    class standing_starts:
+        # Share of fresh episodes that start at rest with a zero command
+        # (until the first resample, commands.resampling_time), as at the
+        # hand-over from the stand to the policy.
+        probability = 0.25
+
     class control(Go2OscPushGlideRobustCfg.control):
         # 50 Hz control, the rate the robot's onboard computer can hold (the
         # 100 Hz loop ran at about 42 Hz on hardware). Physics stays at
