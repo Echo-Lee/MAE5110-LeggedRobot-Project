@@ -102,6 +102,11 @@ If anything goes wrong, the emergency stop on the wireless controller is X or th
 
 ## Onboard deployment (Go2 EDU, wireless)
 
+For `go2osc_push_glide_deploy`, follow the dedicated
+[Go2Osc export, deploy and installation commands](README.md#hardware-deployment).
+They load its estimator before the standard `MainController`; the generic
+commands below remain for actor-only tasks such as Go2Trot.
+
 The control loop runs on the Go2 EDU's Jetson, so DDS never leaves the
 robot. The PC only talks to the Jetson over the ethernet cable, to send the
 repo and bundle. Running untethered ("wireless") means installing the bundle

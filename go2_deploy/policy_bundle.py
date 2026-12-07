@@ -3,7 +3,6 @@
 Layout of a bundle directory:
 
     policy.pt           TorchScript actor (obs normalization traced in)
-    estimator.pt        optional estimator config, weights, normalization/scaling
     deploy_meta.json    obs layout, scaling, posture, gains, provenance, hash
 
 Deploying from a bundle means the obs/action scaling can never drift away
@@ -13,6 +12,7 @@ from the weights it was trained with, even if the training config changes.
 import copy
 import hashlib
 import json
+import math
 import os
 from datetime import datetime
 
@@ -57,8 +57,8 @@ def _save_torchscript(actor, path):
     torch.jit.save(traced, path)
 
 
-def export_bundle(actor, cfg, out_dir, provenance=None, estimator_payload=None):
-    """Write actor, cfg and an optional estimator; return deploy_meta.json."""
+def export_bundle(actor, cfg, out_dir, provenance=None):
+    """Write actor + cfg as a bundle. Returns the path to deploy_meta.json."""
     if actor.num_obs != cfg.obs_dim():
         raise ValueError(
             f"actor takes {actor.num_obs} obs, but cfg.obs_vector gives {cfg.obs_dim()}"
@@ -72,6 +72,9 @@ def export_bundle(actor, cfg, out_dir, provenance=None, estimator_payload=None):
         "obs_sizes": {obs: cfg.obs_sizes[obs] for obs in cfg.obs_vector},
         "scaling": _scaling_snapshot(cfg),
         "default_dof_pos": _as_number_or_list(cfg.default_dof_pos),
+        "ctrl_freq": cfg.ctrl_freq,
+        "exp_moving_avg": cfg.exp_moving_avg,
+        "ema_time_const": cfg.ema_time_const,
         "kp": cfg.kp,
         "kd": cfg.kd,
         "command_limits": dict(cfg.command_limits),
@@ -83,9 +86,6 @@ def export_bundle(actor, cfg, out_dir, provenance=None, estimator_payload=None):
             **(provenance or {}),
         },
     }
-    if estimator_payload is not None:
-        torch.save(estimator_payload, os.path.join(out_dir, "estimator.pt"))
-        meta["estimator"] = {"file": "estimator.pt"}
     meta_path = os.path.join(out_dir, META_FILE)
     with open(meta_path, "w") as f:
         json.dump(meta, f, indent=2)
@@ -95,9 +95,9 @@ def export_bundle(actor, cfg, out_dir, provenance=None, estimator_payload=None):
 def config_from_meta(meta, custom_impl=None):
     """DeployConfig with every policy-coupled field taken from the bundle.
 
-    Deploy-only settings (ctrl_freq, EMA, logging) keep their DeployConfig
-    defaults. Missing keys raise KeyError on purpose. custom_impl supplies the
-    custom buffers/obs pieces (default: the one for the bundle's task_name).
+    Timing and filtering use the bundle's recorded values, or the task's
+    explicit defaults for older bundles. custom_impl supplies the custom
+    buffers/obs pieces (default: the one for the bundle's task_name).
     """
     if custom_impl is None:
         custom_impl = load_custom_impl(meta["task_name"])
@@ -107,20 +107,43 @@ def config_from_meta(meta, custom_impl=None):
             f"but custom_impl is for '{custom_impl.task_name}'"
         )
     cfg = DeployConfig(custom_impl)
+    # The custom configuration defines observations; a bundle records and
+    # verifies that contract rather than silently replacing it.
+    if list(meta["obs_vector"]) != cfg.obs_vector:
+        raise ValueError("bundle observation order differs from CustomConfig")
+    for name in cfg.obs_vector:
+        if meta["obs_sizes"][name] != cfg.obs_sizes[name]:
+            raise ValueError(
+                f"bundle observation size for {name} differs from CustomConfig"
+            )
+    for name in cfg.obs_vector + [ACTION_SCALE_KEY]:
+        expected = torch.as_tensor(
+            getattr(cfg.DeployScaling, name, 1.0), dtype=torch.float
+        )
+        recorded = torch.as_tensor(meta["scaling"][name], dtype=torch.float)
+        if not torch.equal(expected, recorded):
+            raise ValueError(
+                f"bundle observation scale for {name} differs from CustomConfig"
+            )
+    if not torch.equal(
+        cfg.default_dof_pos, torch.tensor(meta["default_dof_pos"], dtype=torch.float)
+    ):
+        raise ValueError("bundle default posture differs from CustomConfig")
     cfg.task_name = meta["task_name"]
-    cfg.obs_vector = list(meta["obs_vector"])
-    cfg.obs_sizes = dict(meta["obs_sizes"])
-    cfg.default_dof_pos = torch.tensor(meta["default_dof_pos"])
     cfg.kp = meta["kp"]
     cfg.kd = meta["kd"]
     cfg.command_limits = dict(meta["command_limits"])
+    # Older bundles use the task's explicit runner settings. New exports record
+    # timing and filtering alongside gains so they cannot drift independently.
+    for name in ("ctrl_freq", "exp_moving_avg", "ema_time_const"):
+        if name in meta:
+            setattr(cfg, name, meta[name])
+    cfg.ema_smoothing_factor = -math.expm1(-(1.0 / cfg.ctrl_freq) / cfg.ema_time_const)
 
     scaling = meta["scaling"]
     for key in cfg.obs_vector + [ACTION_SCALE_KEY]:
         if key not in scaling:
             raise KeyError(f"bundle has no scaling for '{key}'")
-    cfg.DeployScaling = type("DeployScaling", (), dict(scaling))
-
     cfg.bundle_meta = meta
     cfg.validate()
     return cfg
@@ -147,22 +170,5 @@ def load_bundle(bundle_dir, custom_impl=None):
         action = policy(torch.zeros(cfg.obs_dim()))
     if action.shape != (NUM_ACTIONS,):
         raise ValueError(f"policy output shape {tuple(action.shape)} != (12,)")
-
-    if "estimator" in meta:
-        from learning.modules.history_estimator import HistoryStateEstimator
-
-        estimator_path = os.path.join(bundle_dir, meta["estimator"]["file"])
-        payload = torch.load(estimator_path, map_location="cpu", weights_only=True)
-        config = payload["config"]
-        estimator = HistoryStateEstimator(
-            features=config["features"],
-            feature_dims=config["feature_dims"],
-            frames=config["frames"],
-            stride=config["stride"],
-            hidden_dims=config["hidden_dims"],
-            activation=config["activation"],
-        )
-        estimator.load_state_dict(payload["state_dict"])
-        cfg.custom_impl.set_estimator(estimator.eval())
 
     return policy, cfg

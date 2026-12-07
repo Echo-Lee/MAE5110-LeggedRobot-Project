@@ -3,12 +3,7 @@ import random
 
 import torch
 
-from gym import GYM_ROOT_DIR
-from gym.utils.helpers import select_model, set_seed
-from gym.utils.original_cfg import original_cfg_source_dir, original_task_from_run
-from gym.utils.task_registry import select_backend, task_registry
-
-LOG_ROOT = Path(GYM_ROOT_DIR) / "logs"
+LOG_ROOT = Path(__file__).resolve().parents[1] / "logs"
 
 
 def resolve_run_dir(task_name, run_name=None):
@@ -33,6 +28,12 @@ def resolve_run_dir(task_name, run_name=None):
 # the only code taken from outside the log is the CustomConfig extension.
 # Builds the training env, so only use this on the PC; the robot loads bundles.
 def setup_actor(run_name=None, deploy_cfg=None):
+    # Only raw training-log reconstruction needs simulation/training modules.
+    # An exported-policy RLController must run without gym installed.
+    from gym.utils.helpers import select_model, set_seed
+    from gym.utils.original_cfg import original_cfg_source_dir, original_task_from_run
+    from gym.utils.task_registry import select_backend, task_registry
+
     if deploy_cfg is None:
         raise ValueError("Must pass the DeployConfig built from the task's custom_impl")
     task_name = deploy_cfg.task_name
@@ -40,8 +41,6 @@ def setup_actor(run_name=None, deploy_cfg=None):
     if not any(run_dir.glob("model_*.pt")):
         raise FileNotFoundError(f"No model_*.pt checkpoint in {run_dir}")
     checkpoint = run_dir / select_model(str(run_dir), -1)
-    # Export the estimator from the exact checkpoint selected for this actor.
-    deploy_cfg.checkpoint_path = str(checkpoint)
 
     # Raises OriginalCfgError if the run's snapshot does not declare task_name
     with original_task_from_run(task_name, run_dir) as (task_class, env_cfg, train_cfg):
@@ -76,13 +75,16 @@ def setup_actor(run_name=None, deploy_cfg=None):
             headless=True,
             backend=select_backend(env_cfg, "cpu"),
         )
-        runner = task_registry.make_alg_runner(env, train_cfg)
-        print(f"Loading model from: {checkpoint}")
-        runner.load(str(checkpoint))
-        runner.switch_to_eval()
-        deploy_cfg.run_dir = str(run_dir)
+        try:
+            runner = task_registry.make_alg_runner(env, train_cfg)
+            print(f"Loading model from: {checkpoint}")
+            runner.load(str(checkpoint), load_optimizer=False)
+            runner.switch_to_eval()
+            actor = runner.alg.actor
+            deploy_cfg.run_dir = str(run_dir)
+        finally:
+            env._backend.close()
 
-    actor = runner.alg.actor
     if actor.num_obs != deploy_cfg.obs_dim():
         raise ValueError(
             f"{run_dir} actor takes {actor.num_obs} obs, but "

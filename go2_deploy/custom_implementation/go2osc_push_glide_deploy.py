@@ -636,6 +636,7 @@ class Go2OscPushGlide(CustomConfig):
 
     def __init__(self):
         self.estimator = None
+        self.command_range = copy.deepcopy(DEPLOY_SETTINGS["command_range"])
 
     def set_estimator(self, model):
         """Receive the trained HistoryEstimator loaded by the deployment owner.
@@ -656,8 +657,9 @@ class Go2OscPushGlide(CustomConfig):
 
     def configure_runner(self, cfg):
         """Apply task gains and EMA through the unmodified staff callback API."""
+        cfg.ctrl_freq = self.ctrl_freq
         cfg.kp, cfg.kd = self.kp, self.kd
-        low, high = DEPLOY_SETTINGS["command_range"]
+        low, high = self.command_range
         cfg.command_limits = {
             name: max(abs(low[i]), abs(high[i]))
             for i, name in enumerate(("lin_vel_x", "lin_vel_y", "yaw_vel"))
@@ -708,6 +710,7 @@ class Go2OscPushGlide(CustomConfig):
                 "before constructing MainController"
             )
         settings = copy.deepcopy(DEPLOY_SETTINGS)
+        settings["command_range"] = copy.deepcopy(self.command_range)
         onboard = Go2OscOnboard(settings, self._estimate_history)
         return {
             "go2osc_onboard": onboard,

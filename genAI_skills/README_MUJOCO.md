@@ -100,6 +100,16 @@ When using an older saved config with `--original_cfg`, set its
 `asset.mujoco_visual_model` to `None` to render collision shapes without the
 external assets.
 
+### Go2Osc hardware entry points
+
+Use `python -m go2_deploy.custom_implementation.export_go2osc` to export an
+actor and estimator from one checkpoint, then
+`python -m go2_deploy.custom_implementation.deploy_go2osc_remote` to transfer
+and launch them. `--install` installs the Osc-specific RC launcher. The shared
+BRG bundle/config/controller files match `origin/main`; the additional model
+is attached by `deploy_go2osc` before `MainController` construction at 50 Hz.
+See [the project README](../README.md#hardware-deployment) for complete commands.
+
 ### Optional vsim setup
 
 vsim is a closed-source, node-locked backend. Its wheel requires Linux x86_64
