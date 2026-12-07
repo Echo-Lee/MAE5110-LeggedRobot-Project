@@ -499,6 +499,8 @@ def test_runner_loop_runs_at_the_task_rate():
     implementation = Go2OscPushGlide()
     assert implementation.ctrl_freq == 50
     cfg = DeployConfig(implementation)
+    assert cfg.ctrl_freq == 100  # The unmodified BRG default.
+    implementation.configure_runner(cfg)  # Before MainController creates its timer.
     assert cfg.ctrl_freq == 50
     assert DEPLOY_SETTINGS["dt"] == pytest.approx(1.0 / cfg.ctrl_freq)
     # Tasks that do not set a rate keep the runner's 100 Hz.
