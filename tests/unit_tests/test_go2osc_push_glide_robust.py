@@ -1288,7 +1288,7 @@ def test_deploy_starting_postures_cover_the_robots_stand():
     from gym.envs.go2.go2osc_push_glide_deploy_config import Go2OscPushGlideDeployCfg
 
     cfg = Go2OscPushGlideDeployCfg()
-    assert cfg.standing_starts.probability == 0.25
+    assert cfg.standing_starts.probability == 0.50
     ranges = cfg.init_state.dof_pos_range
     # Joint angles held under Unitree's stand, 2026-12-02 hardware log.
     stand = {"hip": (-0.07, 0.13), "thigh": (0.64, 0.84), "calf": (-1.61, -1.44)}

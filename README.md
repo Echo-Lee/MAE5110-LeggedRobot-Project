@@ -20,7 +20,7 @@ On a machine with an NVIDIA GPU:
 ```sh
 uv run --frozen --extra gpu python scripts/train.py \
     --task go2osc_push_glide_deploy --backend mujoco --device cuda:0 \
-    --num_envs 4096 --max_iterations 2500 --save_interval 100 --seed 0 \
+    --num_envs 4096 --max_iterations 3000 --save_interval 100 --seed 0 \
     --headless --disable_wandb
 ```
 

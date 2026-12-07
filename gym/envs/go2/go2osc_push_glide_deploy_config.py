@@ -36,10 +36,17 @@ class Go2OscPushGlideDeployCfg(Go2OscPushGlideRobustCfg):
         }
 
     class standing_starts:
-        # Share of fresh episodes that start at rest with a zero command
-        # (until the first resample, commands.resampling_time), as at the
-        # hand-over from the stand to the policy.
-        probability = 0.25
+        # Start at rest with a zero command until the first resample (3 s),
+        # then draw a new command to train departures from standing. Fast-slide
+        # starts take priority: with their 20% share, 0.50 gives about 40% of
+        # fresh physical resets a standing start (previously about 20%).
+        probability = 0.50
+
+    class commands(Go2OscPushGlideRobustCfg.commands):
+        forward_uniform_range = [-1.0, 2.5]
+
+        class ranges(Go2OscPushGlideRobustCfg.commands.ranges):
+            lin_vel_x = [-1.0, 2.5]
 
     class control(Go2OscPushGlideRobustCfg.control):
         # 50 Hz control, the rate the robot's onboard computer can hold (the

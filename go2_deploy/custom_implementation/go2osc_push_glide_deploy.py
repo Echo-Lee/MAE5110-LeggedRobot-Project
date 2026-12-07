@@ -533,7 +533,7 @@ DEPLOY_SETTINGS = {
     "action_scale": ACTION_SCALE,
     "stiffness": 20.0,
     "damping": 0.5,
-    "command_range": [[-1.0, -0.3, -0.5], [2.0, 0.3, 0.5]],
+    "command_range": [[-1.0, -0.3, -0.5], [2.5, 0.3, 0.5]],
 }
 
 UNITREE_TO_CANONICAL = torch.tensor([3, 4, 5, 0, 1, 2, 9, 10, 11, 6, 7, 8])
